@@ -1,0 +1,44 @@
+﻿<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="OnlyYou 專屬 AI 伴侶互動初版">
+  <title>OnlyYou | 專屬聊天室</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header class="top"><a class="brand" href="/" aria-label="OnlyYou 首頁"><span>♡</span> OnlyYou<i>.</i></a><p>專屬伴侶聊天室</p><button class="quiet" data-open="settings">⚙　伴侶設定</button></header>
+  <main class="layout">
+    <aside class="rail" aria-label="互動功能">
+      <div class="rail-intro"><small>ONLY YOU</small><h1>只屬於你</h1></div>
+      <nav>
+        <button class="active" id="chat-nav"><span>◌</span> 聊天室</button>
+        <button data-open="photo"><span>▧</span> 合照相簿</button>
+        <button data-open="schedule"><span>◷</span> 排程訊息</button>
+      </nav>
+      <div class="rail-profile"><span class="mini-avatar">♡</span><div><strong>我的空間</strong><small>OnlyYou 初版</small></div></div>
+    </aside>
+    <section class="chat" aria-label="聊天室">
+      <header class="chat-head"><img class="avatar" src="/partner.jpg" alt=""><div><h2 data-name>沈曜</h2><small><i class="dot"></i> 可聊天</small></div><button id="sound" class="quiet sound" aria-pressed="false">♫ 語音關閉</button></header>
+      <div class="chat-body">
+        <p class="date">今天</p>
+        <div id="messages" class="messages" role="log" aria-label="聊天訊息"></div>
+      </div>
+      <div class="composer">
+        <div class="suggestions"><button type="button">今天有點累</button><button type="button">我想你了</button><button type="button">陪我聊聊吧</button></div>
+        <form id="chat-form"><button type="button" class="mic" id="mic" aria-label="語音輸入">♩</button><input id="message" aria-label="輸入訊息" placeholder="寫下想對他說的話…" maxlength="500" required autocomplete="off"><button class="send" aria-label="傳送訊息">➤</button></form>
+        <small id="status" role="status"></small>
+      </div>
+    </section>
+    <aside class="profile" aria-label="伴侶介紹">
+      <div class="portrait"><img src="/partner.jpg" alt="沈曜的示範角色肖像"><div class="portrait-title"><small>YOUR PARTNER</small><h2 data-name>沈曜</h2><p id="bio"></p></div></div>
+      <div class="bond"><div><span>♡ 好感度</span><strong id="affinity">12 / 100</strong></div><progress id="progress" max="100" value="12"></progress><button class="quiet" data-open="settings">編輯伴侶資料　→</button></div>
+    </aside>
+  </main>
+  <dialog id="settings"><form id="settings-form"><header><h2>伴侶設定</h2><button type="button" data-close aria-label="關閉">×</button></header><label>名字<input name="name" required maxlength="20"></label><label>個性與背景<textarea name="bio" required maxlength="200"></textarea></label><label>說話語氣<select name="tone"><option>溫柔</option><option>俏皮</option><option>沉穩</option></select></label><button class="primary">儲存設定</button></form></dialog>
+  <dialog id="photo"><form id="photo-form"><header><h2>合照相簿</h2><button type="button" data-close aria-label="關閉">×</button></header><p>上傳自己的照片，與示範伴侶肖像製作本機合照卡。</p><label>你的照片<input id="photo-file" type="file" accept="image/*" required></label><label>卡片樣式<select id="photo-style"><option>粉色拍立得</option><option>暮色雙人卡</option></select></label><button class="primary">製作合照卡</button><output id="photo-result"></output></form></dialog>
+  <dialog id="schedule"><form id="schedule-form"><header><h2>排程訊息</h2><button type="button" data-close aria-label="關閉">×</button></header><p>到指定時間，伴侶會在這個聊天室傳訊息。請保持此頁開啟。</p><label>傳送時間<input id="schedule-time" type="datetime-local" required></label><label>訊息<textarea id="schedule-text" required maxlength="200">忙完了嗎？記得留一點時間給自己。</textarea></label><button class="primary">新增排程</button><div id="scheduled"></div></form></dialog>
+</body>
+</html>
