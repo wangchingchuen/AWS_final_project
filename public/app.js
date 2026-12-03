@@ -138,3 +138,59 @@ $('#mic').addEventListener('click', () => {
 
 
 
+function loadImage(src) {
+  const image = new Image()
+  image.src = src
+  return image.decode().then(() => image)
+}
+
+function drawCover(context, image, x, y, width, height) {
+  const scale = Math.max(width / image.width, height / image.height)
+  const cropWidth = width / scale
+  const cropHeight = height / scale
+  context.drawImage(image, (image.width - cropWidth) / 2, (image.height - cropHeight) / 2,
+    cropWidth, cropHeight, x, y, width, height)
+}
+
+$('#photo-form').addEventListener('submit', async event => {
+  event.preventDefault()
+  const file = $('#photo-file').files[0]
+  const output = $('#photo-result')
+  if (!file || file.size > 10 * 1024 * 1024 || !file.type.startsWith('image/')) {
+    output.textContent = '請選擇小於 10 MB 的圖片。'
+    return
+  }
+  const button = event.currentTarget.querySelector('.primary')
+  const source = URL.createObjectURL(file)
+  button.disabled = true
+  output.textContent = '正在製作合照卡…'
+  try {
+    const [user, partner] = await Promise.all([loadImage(source), loadImage('/partner.jpg')])
+    const canvas = document.createElement('canvas')
+    canvas.width = 800
+    canvas.height = 540
+    const context = canvas.getContext('2d')
+    const evening = $('#photo-style').selectedIndex === 1
+    context.fillStyle = evening ? '#362039' : '#f8e3ec'
+    context.fillRect(0, 0, 800, 540)
+    drawCover(context, user, 27, 27, 365, 400)
+    drawCover(context, partner, 408, 27, 365, 400)
+    context.fillStyle = evening ? '#ffe9f3' : '#53253e'
+    context.font = 'bold 42px Georgia, "Microsoft JhengHei"'
+    context.textAlign = 'center'
+    context.fillText('OnlyYou ♡ ' + state.partner.name, 400, 493, 730)
+    const image = new Image()
+    image.src = canvas.toDataURL('image/png')
+    image.alt = 'OnlyYou 合照卡'
+    const download = document.createElement('a')
+    download.href = image.src
+    download.download = 'onlyyou-couple.png'
+    download.textContent = '下載合照卡'
+    output.replaceChildren(image, download)
+  } catch {
+    output.textContent = '無法讀取這張圖片，請試試 JPG 或 PNG。'
+  } finally {
+    URL.revokeObjectURL(source)
+    button.disabled = false
+  }
+})
