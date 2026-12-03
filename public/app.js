@@ -194,3 +194,55 @@ $('#photo-form').addEventListener('submit', async event => {
     button.disabled = false
   }
 })
+function renderJobs() {
+  const jobs = [...state.jobs].sort((a, b) => a.time - b.time)
+  $('#scheduled').replaceChildren(...jobs.map(job => {
+    const item = document.createElement('div')
+    item.className = 'job'
+    const detail = document.createElement('span')
+    detail.textContent = new Date(job.time).toLocaleString('zh-TW') + ' · ' + job.text
+    const cancel = document.createElement('button')
+    cancel.type = 'button'
+    cancel.className = 'quiet'
+    cancel.textContent = '取消'
+    cancel.addEventListener('click', () => {
+      state.jobs = state.jobs.filter(entry => entry.id !== job.id)
+      save()
+      renderJobs()
+    })
+    item.append(detail, cancel)
+    return item
+  }))
+}
+
+function deliverJobs() {
+  const now = Date.now()
+  const due = state.jobs.filter(job => job.time <= now).sort((a, b) => a.time - b.time)
+  for (const job of due) {
+    state.jobs = state.jobs.filter(entry => entry.id !== job.id)
+    appendMessage(job.text)
+  }
+  if (due.length) renderJobs()
+}
+
+$('#schedule-form').addEventListener('submit', event => {
+  event.preventDefault()
+  const input = $('#schedule-time')
+  const time = new Date(input.value).getTime()
+  const text = $('#schedule-text').value.trim()
+  if (!Number.isFinite(time) || time <= Date.now()) {
+    input.setCustomValidity('請選擇未來的時間。')
+    input.reportValidity()
+    return
+  }
+  if (!text) return
+  state.jobs.push({ id: globalThis.crypto?.randomUUID?.() ?? Date.now() + Math.random(), time, text })
+  input.value = ''
+  save()
+  renderJobs()
+})
+$('#schedule-time').addEventListener('input', event => event.target.setCustomValidity(''))
+renderJobs()
+deliverJobs()
+setInterval(deliverJobs, 1000)
+
