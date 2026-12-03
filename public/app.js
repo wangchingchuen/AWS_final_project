@@ -42,6 +42,7 @@ function render() {
 }
 
 function appendMessage(text, mine = false) {
+  if (!mine) speak(text)
   state.messages.push({ text, mine })
   state.messages = state.messages.slice(-120)
   save()
@@ -100,3 +101,40 @@ $('#chat-form').addEventListener('submit', async event => {
   }
 })
 render()
+let speaking = false
+function speak(text) {
+  if (!speaking) return
+  const utterance = new SpeechSynthesisUtterance(text)
+  utterance.lang = 'zh-TW'
+  speechSynthesis.speak(utterance)
+}
+$('#sound').addEventListener('click', event => {
+  if (!('speechSynthesis' in window)) {
+    status.textContent = '這個瀏覽器不支援語音播放。'
+    return
+  }
+  speaking = !speaking
+  event.currentTarget.setAttribute('aria-pressed', speaking)
+  event.currentTarget.textContent = speaking ? '♫ 語音開啟' : '♫ 語音關閉'
+  if (!speaking) speechSynthesis.cancel()
+})
+$('#mic').addEventListener('click', () => {
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition
+  if (!Recognition) {
+    status.textContent = '這個瀏覽器不支援語音輸入，可使用文字聊天。'
+    return
+  }
+  const recognition = new Recognition()
+  recognition.lang = 'zh-TW'
+  recognition.onresult = event => {
+    message.value = event.results[0][0].transcript.slice(0, 500)
+    status.textContent = '確認文字後即可傳送。'
+    message.focus()
+  }
+  recognition.onerror = () => { status.textContent = '語音辨識失敗，請檢查麥克風權限。' }
+  try { recognition.start() } catch { status.textContent = '目前無法啟動麥克風。' }
+})
+
+
+
+
