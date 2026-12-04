@@ -1,25 +1,61 @@
 ﻿# OnlyYou
 
-OnlyYou 是專為課業忙碌、想在一天結束時有人陪伴的人設計的伴侶聊天室。目標是提供自訂伴侶、文字與語音互動、合照和主動訊息，並用三個可重複的實驗展示 AWS 的擴展與容錯能力。
+OnlyYou 是一個粉色系的伴侶聊天室 Web Service，讓使用者自訂角色，在課業忙碌時也能有自己的聊天空間。初版已部署到課程的 AWS Academy Learner Lab。
 
-## 本機啟動
+## 程式功能
 
-使用 Node.js 24。專案無 npm 套件依賴。
+| 功能 | 目前可操作的內容 |
+|---|---|
+| 自訂伴侶 | 編輯名字、個性背景和說話語氣。背景顯示在角色卡，語氣會影響模擬回覆。 |
+| 文字聊天 | 從聊天視窗送出訊息，Node.js API 依語氣和關鍵字回覆。完成對話會增加好感度。 |
+| 語音聊天 | 支援瀏覽器語音辨識和回覆朗讀。功能取決於瀏覽器、權限和連線環境，公開 HTTP 下的麥克風功能可能受限。 |
+| 合照卡 | 在瀏覽器用自己的照片與示範角色肖像製作合照卡，可選兩種樣式並下載 PNG。照片在瀏覽器內處理。 |
+| 排程訊息 | 設定或取消伴侶訊息。開著頁面時，到期就送達。關頁期間到期的訊息會在重新開啟後補送。 |
+| 本機資料 | 伴侶設定、聊天、好感度和排程儲存在目前瀏覽器的 localStorage。 |
+
+### 本機執行
+
+需要 Node.js 24。專案沒有額外的 npm 套件依賴。
 
 ```powershell
 npm.cmd start
 ```
 
-開啟 http://127.0.0.1:8000 。API 健康檢查為 GET /health，聊天為 POST /api/chat，接受 message 與 tone。設定 MOCK_CHAT_DELAY_MS=2000 可模擬提案中的兩秒回應延遲。服務預設只監聽本機，部署於 EC2 時可透過 HOST=0.0.0.0、PORT=8000 接到 ALB。
+開啟 [本機 OnlyYou](http://127.0.0.1:8000/)。
 
-| 提案功能 | v0.1 本機展示 | AWS 實作目標 |
-|---|---|---|
-| 自訂伴侶 | 編輯名字、背景與語氣。語氣會改變模擬回覆，背景顯示在角色卡 | 由 Bedrock 使用角色設定與對話上下文回覆 |
-| 文字與語音 | 文字走 Node API，聊天與好感度存在瀏覽器。語音使用瀏覽器辨識與朗讀，依瀏覽器與權限而定 | Cognito 驗證，DynamoDB 保存會話，Transcribe 與 Polly 處理語音 |
-| 合照 | Canvas 製作可下載的雙人卡，使用者照片留在瀏覽器 | SQS 派工，Worker 呼叫 Bedrock 生成插畫或 Q 版合照，存入私有 S3 |
-| 排程 | 到期訊息在開啟頁面時送達，關頁期間到期的訊息下次開啟時補上 | EventBridge Scheduler 喚起 Lambda，寫入 DynamoDB，前端讀取訊息 |
+- [server.mjs](server.mjs) 提供靜態頁面、`GET /health` 與 `POST /api/chat`。聊天 API 接收 `message` 和 `tone`，使用模擬回覆。設定 `MOCK_CHAT_DELAY_MS=2000` 可模擬兩秒回應。
+- [public/](public/) 包含聊天介面、粉色響應式版面、原創示範肖像和瀏覽器互動。
 
-## AWS 架構與服務設計
+## EC2 部署
+
+| 項目 | 目前設定 |
+|---|---|
+| 執行環境 | AWS Academy Learner Lab 的 `us-east-1`，單台 `onlyyou-web` EC2，Amazon Linux 2023 + Node.js 24 |
+| 網路 | 使用預設 VPC 與公開 IPv4。SSH 的 TCP 22 限管理者 IP，網站的 TCP 8000 對公開 IPv4 開放。 |
+| 網站入口 | `http://<EC2 目前的公開 IPv4>:8000/`。使用 EC2 Console 當下顯示的地址。 |
+| 上線驗證 | 從 EC2 外部確認首頁回傳 HTTP 200，`/health` 回傳 `{"status":"ok"}`。 |
+| GitHub 同步 | EC2 使用單一 repo 的唯讀 SSH Deploy Key。systemd 計時器每分鐘檢查 `main`。有新提交時執行檢查、切換版本並重啟服務，健康檢查失敗會嘗試回復前一版。 |
+
+首次安裝、註冊 Deploy Key 和管理服務的指令見 [EC2 部署與 GitHub 同步](deploy/ec2/README.md)。
+
+### 確認 GitHub 更新已上線
+
+推送到 GitHub `main` 後，在 EC2 執行以下指令。部署成功會顯示 `Deployed <SHA>`，目前版本的 SHA 也會出現在發布目錄路徑末尾。
+
+```bash
+systemctl --user list-timers onlyyou-update.timer
+journalctl --user -u onlyyou-update.service -n 20 --no-pager
+readlink "$HOME/.local/share/onlyyou/current"
+curl -fsS http://127.0.0.1:8000/health
+```
+
+### Learner Lab 停機與重開
+
+Lab 結束時 EC2 會停機，網站和同步暫停。下次 **Start Lab** 後，服務和計時器會隨 EC2 開機恢復，並在下一次檢查時抓取 `main` 的更新。若公開 IPv4 改變，從 EC2 Console 複製新地址來更新網站連結和 SSH 指令即可。
+
+## AWS 提案架構與後續實驗
+
+以下是期末專案的目標架構。現有部署是單台 EC2，完整架構與實驗仍待實作或驗證。
 
 ```mermaid
 flowchart LR
@@ -46,9 +82,9 @@ flowchart LR
 - App 由 EC2 Auto Scaling Group 跨可用區執行，外部會話寫入 DynamoDB。ALB 以 /health 檢查服務。靜態檔可移至 S3，維持同源 API 路徑。
 - ALB security group 限制 CloudFront origin-facing prefix list，並在 ALB listener 驗證 CloudFront 的自訂來源標頭，以區分不同 distribution。App 在 8000 僅允許 ALB security group。Worker 不開入站，主動拉 SQS，各角色使用獨立 IAM 權限。
 - 私有子網使用 S3 與 DynamoDB Gateway Endpoints。完整實驗架構依提案規劃每個 AZ 配置 NAT Gateway。NAT 按運行時間與處理流量計費，費率與預算應以實驗區域和 Learner Lab 為準。[AWS NAT Gateway 定價](https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateway-pricing.html)
-- 預算緊時先在 Learner Lab 驗證可用服務、區域與剩餘額度。優先短時段運行單一 EC2 與 Mock Bedrock 展示版，完整環境只在對應實驗時開啟，並記錄 EC2、ALB、NAT、公開 IPv4 和模型用量。雲端整合、部署與實驗仍待執行。
+- 預算緊時先在 Learner Lab 驗證可用服務、區域與剩餘額度。優先短時段運行單一 EC2 與 Mock Bedrock 展示版，完整環境只在對應實驗時開啟，並記錄 EC2、ALB、NAT、公開 IPv4 和模型用量。完整的雲端整合與實驗仍待執行。
 
-## 實驗設計
+### 實驗設計
 
 | 實驗 | 設置與對照 | 指標與展示 |
 |---|---|---|
@@ -58,9 +94,9 @@ flowchart LR
 
 預期 ASG 擴容後能降低高負載下的延遲，失去一個 App 後另一個 AZ 能繼續提供會話，合照非同步處理可降低對聊天的影響。等 AWS 實測後再用圖表或截圖報告結果。
 
-## Learner Lab 待確認與替代方案
+### Learner Lab 待確認與替代方案
 
-以下基於本課程提供的 Learner Lab Readme。部署初版時，EC2 先執行現有的模擬聊天、瀏覽器語音、本機合照卡與頁面內排程。[EC2 部署與 GitHub 同步](deploy/ec2/README.md)
+以下基於本課程提供的 Learner Lab Readme。目前 EC2 執行模擬聊天、瀏覽器語音、本機合照卡與頁面內排程。
 
 | 提案項目 | 目前狀態 |
 |---|---|
@@ -71,4 +107,4 @@ flowchart LR
 | EventBridge Scheduler | EventBridge 和 Lambda 有列出，Scheduler 的個別權限未驗證。 |
 | 自訂 IAM App／Worker 角色 | 課程限制自訂角色，EC2 使用預建的 LabInstanceProfile。 |
 | NAT Gateway、Gateway Endpoints | VPC 有列出，個別建立權限仍待確認。雙 NAT 架構先保留在設計中。 |
-| DynamoDB、ALB、ASG、SQS／DLQ、SNS、CloudWatch | Lab 清單列出對應服務。初次 EC2 部署之後另行整合和驗證，不消耗本次部署預算。 |
+| DynamoDB、ALB、ASG、SQS／DLQ、SNS、CloudWatch | Lab 清單列出對應服務。後續依實驗需求與 Lab 預算整合和驗證。 |
