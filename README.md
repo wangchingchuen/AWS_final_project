@@ -57,3 +57,18 @@ flowchart LR
 | 合照效能與成本 | 同一模型、輸入量及聊天／合照比例下，比較同步生成與 SQS + EC2 Worker | 聊天 p95、從提交到完成的圖片時間、實驗期間 EC2 與 SQS 成本 / 成功合照數，另記模型費用 |
 
 預期 ASG 擴容後能降低高負載下的延遲，失去一個 App 後另一個 AZ 能繼續提供會話，合照非同步處理可降低對聊天的影響。等 AWS 實測後再用圖表或截圖報告結果。
+
+## Learner Lab 待確認與替代方案
+
+以下基於本課程提供的 Learner Lab Readme。部署初版時，EC2 先執行現有的模擬聊天、瀏覽器語音、本機合照卡與頁面內排程。[EC2 部署與 GitHub 同步](deploy/ec2/README.md)
+
+| 提案項目 | 目前狀態 |
+|---|---|
+| Bedrock 文字與合照模型 | Lab 清單未列出，模型與呼叫權限未驗證。聊天沿用 Mock。合照沿用本機卡片。 |
+| CloudFront 與 S3 OAC | CloudFront 未列出。初版由 EC2 提供網頁，S3 本身列為可用。 |
+| Cognito | 清單未列出。初版使用瀏覽器內的示範狀態，尚無雲端帳號。 |
+| Polly、Transcribe | 清單未列出。初版的語音依瀏覽器支援與權限。 |
+| EventBridge Scheduler | EventBridge 和 Lambda 有列出，Scheduler 的個別權限未驗證。 |
+| 自訂 IAM App／Worker 角色 | 課程限制自訂角色，EC2 使用預建的 LabInstanceProfile。 |
+| NAT Gateway、Gateway Endpoints | VPC 有列出，個別建立權限仍待確認。雙 NAT 架構先保留在設計中。 |
+| DynamoDB、ALB、ASG、SQS／DLQ、SNS、CloudWatch | Lab 清單列出對應服務。初次 EC2 部署之後另行整合和驗證，不消耗本次部署預算。 |
