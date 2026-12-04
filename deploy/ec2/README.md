@@ -1,0 +1,50 @@
+﻿# OnlyYou EC2 部署
+
+目標是沿用帳號裡現有的 EC2。以下以 Amazon Linux 2023、GitHub 的 main 分支及 TCP 8000 為例。若已有反向代理，可用既有的 HTTPS 入口轉送到 8000。直接用 HTTP 測試時，在 EC2 Security Group 將 8000 限制為你和組員的公開 IP，並先用測試訊息。部分瀏覽器的語音輸入需要 HTTPS。
+
+## 一次性的 GitHub 授權
+
+在 EC2 上用日後執行服務的普通使用者操作。若已有同名金鑰，沿用它的公開金鑰。
+
+```bash
+sudo dnf install -y git nodejs24
+node --version
+install -d -m 700 "$HOME/.ssh"
+ssh-keygen -t ed25519 -f "$HOME/.ssh/onlyyou_github" -C onlyyou-ec2 -N ''
+cat "$HOME/.ssh/onlyyou_github.pub"
+```
+
+在 GitHub 專案的 **Settings → Deploy keys → Add deploy key** 貼上公開金鑰，保留預設的唯讀權限。私鑰留在 EC2。先把 [GitHub 官方 Ed25519 host key](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints) 的 `github.com ssh-ed25519 ...` 整行加到 `~/.ssh/known_hosts`。
+
+## 接上現有 EC2
+
+先將這次提交合併並推送至 GitHub 的 main。若 EC2 當前已有 OnlyYou 服務佔用 8000，應先辨識既有服務，安排一次切換再執行首次啟動，避免同時搶用埠。
+
+```bash
+state="$HOME/.local/share/onlyyou"
+units="$HOME/.config/systemd/user"
+install -d "$state" "$units"
+ssh_command="ssh -i \"$HOME/.ssh/onlyyou_github\" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10"
+git -c core.sshCommand="$ssh_command" clone --branch main --no-checkout \
+  git@github.com:wangchingchuen/AWS_final_project.git "$state/repo"
+git -C "$state/repo" config core.sshCommand "$ssh_command"
+git -C "$state/repo" show HEAD:deploy/ec2/update.sh > "$state/update.sh"
+for unit in onlyyou.service onlyyou-update.service onlyyou-update.timer; do
+  git -C "$state/repo" show "HEAD:deploy/ec2/$unit" > "$units/$unit"
+done
+sudo loginctl enable-linger "$(id -un)"
+systemctl --user daemon-reload
+systemctl --user start onlyyou-update.service
+systemctl --user enable onlyyou.service
+systemctl --user enable --now onlyyou-update.timer
+curl -fsS http://127.0.0.1:8000/health
+```
+
+如果是公開測試入口，在本機開啟 `http://EC2的公開DNS或IP:8000/`。Learner Lab 的 EC2 停機時同步也會暫停。開機後服務會恢復，計時器會在下一分鐘檢查更新。Lab 重新啟動後請查看目前的公共 DNS 或 IP。
+
+## 每分鐘更新與驗證
+
+- EC2 每分鐘讀 GitHub 的 main。只有提交變更時才檢查候選版、切換版本和重新啟動服務。健康檢查失敗會切回上個版本。
+- 合併一次小變更到 GitHub main 後，用 `journalctl --user -u onlyyou-update.service -n 30` 找到 `Deployed <SHA>`，並重新整理網站確認內容。
+- 用 `systemctl --user list-timers onlyyou-update.timer` 查看下次檢查。要暫停部署，執行 `systemctl --user disable --now onlyyou-update.timer`。發布包與版本記錄位於 `~/.local/share/onlyyou`。
+- EC2 會執行 main 發布的程式。組員可照現有流程先在各自分支開發，完成驗證再合併。更新部署腳本或 systemd 設定時，需另外重新安裝對應檔案。

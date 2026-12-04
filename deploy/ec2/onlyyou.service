@@ -1,0 +1,17 @@
+[Unit]
+Description=OnlyYou web service
+After=network.target
+StartLimitIntervalSec=0
+
+[Service]
+WorkingDirectory=%h/.local/share/onlyyou/current
+Environment=HOST=0.0.0.0
+Environment=PORT=8000
+ExecStart=/usr/bin/env node server.mjs
+Restart=on-failure
+RestartSec=2s
+TimeoutStopSec=5s
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

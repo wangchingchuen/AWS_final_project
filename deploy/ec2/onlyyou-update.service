@@ -1,0 +1,8 @@
+[Unit]
+Description=Check GitHub main for an OnlyYou release
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash %h/.local/share/onlyyou/update.sh
+TimeoutStartSec=55s
+NoNewPrivileges=yes
