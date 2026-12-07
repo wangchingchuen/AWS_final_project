@@ -1,0 +1,94 @@
+import { randomUUID } from 'node:crypto'
+import { setTimeout as wait } from 'node:timers/promises'
+
+export const defaultPartner = { name: '沈曜', bio: '喜歡觀星的夜貓子，總記得你隨口說過的小事。', tone: '溫柔' }
+const tones = ['溫柔', '俏皮', '沉穩']
+const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i
+
+export class ChatError extends Error {
+  constructor(status, message) { super(message); this.status = status }
+}
+
+export function identifier(value) {
+  if (typeof value !== 'string' || !uuid.test(value)) throw new ChatError(400, '請使用有效的 UUID v4 識別碼。')
+  return value.toLowerCase()
+}
+
+function partnerSettings(person) {
+  if (typeof person?.name !== 'string' || !person.name.trim() || person.name.length > 20 ||
+      typeof person.bio !== 'string' || !person.bio.trim() || person.bio.length > 200 || !tones.includes(person.tone)) {
+    throw new ChatError(400, '請確認角色名字、背景和語氣。')
+  }
+  return { name: person.name.trim(), bio: person.bio.trim(), tone: person.tone }
+}
+
+function mockReply(message, tone) {
+  const busy = /累|忙|考|報告|壓力/.test(message)
+  const miss = /想你|喜歡|愛你/.test(message)
+  if (tone === '俏皮') return busy ? '辛苦啦！先休息五分鐘，我幫你的煩惱按暫停。' : '收到！這句我要偷偷收藏，等你下次來找我再拿出來。'
+  if (tone === '沉穩') return busy ? '先把最急的一件事說給我聽。我們慢慢把它理清楚。' : '我聽到了。你願意的話，可以再多說一點。'
+  if (busy) return '今天撐了很久吧。先坐下來喝口水，晚一點再想下一步，我陪你。'
+  if (miss) return '其實我也在等你。能在今天聽見這句話，真好。'
+  return '我在。聽你說話的時候，窗外的世界好像都安靜了一點。'
+}
+
+// A write succeeds only against the version read. Re-read after a competing App wins.
+async function edit(store, id, transform) {
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const current = await store.read(id, 'SESSION')
+    const next = await transform(current)
+    if (!next.change) return next.result
+    next.change.version = (current?.version ?? 0) + 1
+    if (await store.commit(id, current?.version ?? 0, next.change, next.turn)) return next.result
+    await wait(10 + Math.random() * 10 * (attempt + 1))
+  }
+  throw new ChatError(503, '會話目前忙碌，請以相同識別碼重試。')
+}
+
+function initial(partner = defaultPartner, affinity = 12) {
+  return { partner, affinity, messages: [], version: 0 }
+}
+
+export function openSession(store, id, seed) {
+  const partner = partnerSettings(seed.partner ?? defaultPartner)
+  const affinity = seed.affinity ?? 12
+  if (!Number.isInteger(affinity) || affinity < 0 || affinity > 100) throw new ChatError(400, '好感度超出範圍。')
+  return edit(store, id, current => {
+    if (current) return { result: current }
+    const change = initial(partner, affinity)
+    return { change, result: change }
+  })
+}
+
+export function updatePartner(store, id, input) {
+  const partner = partnerSettings(input)
+  return edit(store, id, current => {
+    if (!current) throw new ChatError(404, '找不到會話。')
+    const change = { ...current, partner }
+    return { change, result: change }
+  })
+}
+
+export async function chat(store, id, body, delay) {
+  if (typeof body?.message !== 'string' || !body.message.trim() || body.message.length > 500) {
+    throw new ChatError(400, '請輸入 1 到 500 字的訊息。')
+  }
+  const text = body.message.trim()
+  const requestId = identifier(body.requestId ?? randomUUID())
+  if (delay > 0) await wait(delay)
+  return edit(store, id, async current => {
+    const receipt = await store.read(id, 'TURN#' + requestId)
+    if (receipt) {
+      if (receipt.text !== text) throw new ChatError(409, '此訊息識別碼已用於其他內容。')
+      // The receipt may have appeared after "current" was read.
+      return { result: { sessionId: id, requestId, reply: receipt.reply, session: await store.read(id, 'SESSION') } }
+    }
+    const session = current ?? initial()
+    const reply = mockReply(text, body.tone ?? session.partner.tone)
+    const at = Date.now()
+    const turn = { requestId, text, reply, at }
+    const messages = [...session.messages, { text, mine: true, requestId, at }, { text: reply, requestId, at }]
+    const change = { ...session, affinity: Math.min(100, session.affinity + 2), messages: messages.slice(-120) }
+    return { change, turn, result: { sessionId: id, requestId, reply, session: change } }
+  })
+}

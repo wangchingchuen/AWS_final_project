@@ -11,11 +11,11 @@ OnlyYou 是一個粉色系的伴侶聊天室 Web Service，讓使用者自訂角
 | 語音聊天 | 支援瀏覽器語音辨識和回覆朗讀。功能取決於瀏覽器、權限和連線環境，公開 HTTP 下的麥克風功能可能受限。 |
 | 合照卡 | 在瀏覽器用自己的照片與示範角色肖像製作合照卡，可選兩種樣式並下載 PNG。照片在瀏覽器內處理。 |
 | 排程訊息 | 設定或取消伴侶訊息。開著頁面時，到期就送達。關頁期間到期的訊息會在重新開啟後補送。 |
-| 本機資料 | 伴侶設定、聊天、好感度和排程儲存在目前瀏覽器的 localStorage。 |
+| 會話資料 | 角色設定、好感度和新對話由後端儲存。開發時可用 SQLite，設定 DynamoDB 後多台 App 可共用會話。排程和升級前的聊天記錄留在原瀏覽器。 |
 
 ### 本機執行
 
-需要 Node.js 24。專案沒有額外的 npm 套件依賴。
+使用 Node.js 24。單機開發模式使用內建 SQLite，直接啟動即可。使用 DynamoDB 時先安裝 npm 依賴。
 
 ```powershell
 npm.cmd start
@@ -23,7 +23,8 @@ npm.cmd start
 
 開啟 [本機 OnlyYou](http://127.0.0.1:8000/)。
 
-- [server.mjs](server.mjs) 提供靜態頁面、`GET /health` 與 `POST /api/chat`。聊天 API 接收 `message` 和 `tone`，使用模擬回覆。設定 `MOCK_CHAT_DELAY_MS=2000` 可模擬兩秒回應。
+- [server.mjs](server.mjs) 提供靜態頁面、健康檢查、聊天與會話 API。模擬回覆預設延遲兩秒，可用 `MOCK_CHAT_DELAY_MS` 調整。
+- [組員 2 聊天與資料](docs/member2-chat.md) 包含 DynamoDB 資料設計、本機建表、雙程序容錯驗收及與組員 1 的整合步驟。
 - [public/](public/) 包含聊天介面、粉色響應式版面、原創示範肖像和瀏覽器互動。
 
 ## EC2 部署
@@ -102,7 +103,7 @@ flowchart LR
 |---|---|
 | Bedrock 文字與合照模型 | Lab 清單未列出，模型與呼叫權限未驗證。聊天沿用 Mock。合照沿用本機卡片。 |
 | CloudFront 與 S3 OAC | CloudFront 未列出。初版由 EC2 提供網頁，S3 本身列為可用。 |
-| Cognito | 清單未列出。初版使用瀏覽器內的示範狀態，尚無雲端帳號。 |
+| Cognito | 清單未列出。本機開發版以隨機測試會話 ID 辨識會話，尚無雲端帳號。 |
 | Polly、Transcribe | 清單未列出。初版的語音依瀏覽器支援與權限。 |
 | EventBridge Scheduler | EventBridge 和 Lambda 有列出，Scheduler 的個別權限未驗證。 |
 | 自訂 IAM App／Worker 角色 | 課程限制自訂角色，EC2 使用預建的 LabInstanceProfile。 |

@@ -6,11 +6,64 @@
 let saved
 try { saved = JSON.parse(localStorage.getItem('onlyyou-v1')) } catch {}
 const state = { ...defaults, ...saved }
+// Old chats and scheduled deliveries belong to this browser. New chat turns come from the shared session.
+state.localMessages ??= [...state.messages]
+state.sessionId ??= makeId()
+let version = 0
+let opening
 const $ = selector => document.querySelector(selector)
 const status = $('#status')
 const message = $('#message')
 const list = $('#messages')
 
+function makeId() {
+  if (globalThis.crypto.randomUUID) return crypto.randomUUID()
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  bytes[6] = (bytes[6] & 15) | 64
+  bytes[8] = (bytes[8] & 63) | 128
+  const hex = Array.from(bytes, n => n.toString(16).padStart(2, '0')).join('')
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-')
+}
+
+async function request(path, method, body) {
+  const response = await fetch(path, {
+    method, headers: { 'Content-Type': 'application/json', 'X-Session-Id': state.sessionId },
+    body: JSON.stringify(body), signal: AbortSignal.timeout(15000)
+  })
+  if (!response.ok) throw new Error('會話請求失敗')
+  return response.json()
+}
+
+function mergeMessages(remote) {
+  // Keep the server's commit order even if clocks on two EC2s differ slightly.
+  const result = []
+  let i = 0
+  for (const msg of remote) {
+    while (i < state.localMessages.length && (state.localMessages[i].at ?? 0) < msg.at) {
+      result.push(state.localMessages[i++])
+    }
+    result.push(msg)
+  }
+  return result.concat(state.localMessages.slice(i)).slice(-120)
+}
+
+function applySession(session) {
+  if (session.version < version) return
+  version = session.version
+  state.partner = session.partner
+  state.affinity = session.affinity
+  state.messages = mergeMessages(session.messages)
+  save()
+  render()
+}
+
+function ensureSession() {
+  if (!opening) {
+    opening = request('/api/session', 'POST', { partner: state.partner, affinity: state.affinity })
+      .then(applySession).catch(error => { opening = undefined; throw error })
+  }
+  return opening
+}
 
 function save() {
   try { localStorage.setItem('onlyyou-v1', JSON.stringify(state)) }
@@ -41,9 +94,11 @@ function render() {
   $('.chat-body').scrollTop = $('.chat-body').scrollHeight
 }
 
-function appendMessage(text, mine = false) {
-  if (!mine) speak(text)
-  state.messages.push({ text, mine })
+function appendScheduledMessage(text) {
+  speak(text)
+  const item = { text, at: Date.now() }
+  state.localMessages = [...state.localMessages, item].slice(-120)
+  state.messages.push(item)
   state.messages = state.messages.slice(-120)
   save()
   render()
@@ -59,14 +114,22 @@ document.querySelectorAll('[data-open]').forEach(button => button.addEventListen
   dialog.showModal()
 }))
 document.querySelectorAll('[data-close]').forEach(button => button.addEventListener('click', () => button.closest('dialog').close()))
-$('#settings-form').addEventListener('submit', event => {
+$('#settings-form').addEventListener('submit', async event => {
   event.preventDefault()
   const values = Object.fromEntries(new FormData(event.currentTarget))
   if (!values.name.trim() || !values.bio.trim()) return
-  state.partner = { name: values.name.trim(), bio: values.bio.trim(), tone: values.tone }
-  save()
-  render()
-  $('#settings').close()
+  const button = event.currentTarget.querySelector('.primary')
+  button.disabled = true
+  try {
+    await ensureSession()
+    applySession(await request('/api/session/partner', 'PUT', values))
+    $('#settings-error').textContent = ''
+    $('#settings').close()
+  } catch {
+    $('#settings-error').textContent = '設定尚未儲存，請再試一次。'
+  } finally {
+    button.disabled = false
+  }
 })
 $('#chat-nav').addEventListener('click', () => message.focus())
 document.querySelectorAll('.suggestions button').forEach(button => button.addEventListener('click', () => {
@@ -80,20 +143,17 @@ $('#chat-form').addEventListener('submit', async event => {
   if (!text || send.disabled) return
   send.disabled = true
   status.textContent = state.partner.name + ' 正在輸入…'
+  if (state.pending?.message !== text) state.pending = { message: text, requestId: makeId() }
+  const pending = state.pending
+  save()
   try {
-    const response = await fetch('/api/chat', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message: text, tone: state.partner.tone }),
-      signal: AbortSignal.timeout(15000)
-    })
-    if (!response.ok) throw new Error()
-    const { reply } = await response.json()
+    await ensureSession()
+    const { reply, session } = await request('/api/chat', 'POST', pending)
+    delete state.pending
+    applySession(session)
     if (message.value.trim() === text) message.value = ''
-    state.affinity = Math.min(100, state.affinity + 2)
-    appendMessage(text, true)
     status.textContent = ''
-    appendMessage(reply)
+    speak(reply)
   } catch {
     status.textContent = '訊息傳送失敗，請再試一次。'
   } finally {
@@ -220,7 +280,7 @@ function deliverJobs() {
   const due = state.jobs.filter(job => job.time <= now).sort((a, b) => a.time - b.time)
   for (const job of due) {
     state.jobs = state.jobs.filter(entry => entry.id !== job.id)
-    appendMessage(job.text)
+    appendScheduledMessage(job.text)
   }
   if (due.length) renderJobs()
 }
@@ -245,4 +305,13 @@ $('#schedule-time').addEventListener('input', event => event.target.setCustomVal
 renderJobs()
 deliverJobs()
 setInterval(deliverJobs, 1000)
+save()
+if (state.pending) message.value = state.pending.message
+ensureSession().then(() => {
+  if (state.pending && state.messages.some(m => m.requestId === state.pending.requestId)) {
+    if (message.value === state.pending.message) message.value = ''
+    delete state.pending
+    save()
+  }
+}).catch(() => { status.textContent = '目前無法載入會話，傳送時會再試一次。' })
 

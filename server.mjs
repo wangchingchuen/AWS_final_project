@@ -1,5 +1,8 @@
 ﻿import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { pathToFileURL } from 'node:url'
+import { chat, ChatError, identifier, openSession, updatePartner } from './chat/session.mjs'
 
 const files = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
@@ -9,7 +12,7 @@ const files = new Map([
 ])
 
 function send(response, status, body) {
-  response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' })
+  response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
   response.end(JSON.stringify(body))
 }
 
@@ -17,32 +20,58 @@ async function readBody(request) {
   let body = ''
   for await (const chunk of request.setEncoding('utf8')) {
     body += chunk
-    if (body.length > 8192) return null
+    if (body.length > 8192) throw new ChatError(413, '請求內容太大。')
   }
-  try { return JSON.parse(body) } catch { return null }
+  try {
+    const value = JSON.parse(body)
+    if (value && typeof value === 'object' && !Array.isArray(value)) return value
+  } catch {}
+  throw new ChatError(400, '請提供 JSON 物件。')
 }
 
-function mockReply(message, tone) {
-  const busy = /累|忙|考|報告|壓力/.test(message)
-  const miss = /想你|喜歡|愛你/.test(message)
-  if (tone === '俏皮') return busy ? '辛苦啦！先休息五分鐘，我幫你的煩惱按暫停。' : '收到！這句我要偷偷收藏，等你下次來找我再拿出來。'
-  if (tone === '沉穩') return busy ? '先把最急的一件事說給我聽。我們慢慢把它理清楚。' : '我聽到了。你願意的話，可以再多說一點。'
-  if (busy) return '今天撐了很久吧。先坐下來喝口水，晚一點再想下一步，我陪你。'
-  if (miss) return '其實我也在等你。能在今天聽見這句話，真好。'
-  return '我在。聽你說話的時候，窗外的世界好像都安靜了一點。'
-}
-
-createServer(async (request, response) => {
-  const path = new URL(request.url, 'http://localhost').pathname
-  if (request.method === 'GET' && path === '/health') return send(response, 200, { status: 'ok' })
-  if (request.method === 'POST' && path === '/api/chat') {
-    const body = await readBody(request)
-    if (typeof body?.message !== 'string' || !body.message.trim() || body.message.length > 500) {
-      return send(response, 400, { error: '請輸入 1 到 500 字的訊息。' })
+async function api(request, path, store, delay) {
+  const header = request.headers['x-session-id']
+  const method = request.method
+  if (path === '/api/chat' && method === 'POST') {
+    return chat(store, identifier(header ?? randomUUID()), await readBody(request), delay)
+  }
+  const id = identifier(header)
+  if (path === '/api/session' && method === 'POST') return openSession(store, id, await readBody(request))
+  if (path === '/api/session/partner' && method === 'PUT') return updatePartner(store, id, await readBody(request))
+  if (method === 'GET') {
+    let key
+    if (path === '/api/session') key = 'SESSION'
+    else if (path.startsWith('/api/chat/')) key = 'TURN#' + identifier(path.slice('/api/chat/'.length))
+    if (key) {
+      const result = await store.read(id, key)
+      if (result) return result
+      throw new ChatError(404, '找不到會話或訊息。')
     }
-    const delay = Number(process.env.MOCK_CHAT_DELAY_MS)
-    if (delay > 0) await new Promise(resolve => setTimeout(resolve, delay))
-    return send(response, 200, { reply: mockReply(body.message, body.tone) })
+  }
+  throw new ChatError(404, '找不到頁面。')
+}
+
+export async function createApp(env = process.env) {
+  if (env.DYNAMODB_ENDPOINT && !env.DYNAMODB_TABLE) throw Error('請設定 DYNAMODB_TABLE。')
+  const store = env.DYNAMODB_TABLE
+    ? await import('./chat/dynamo.mjs').then(m => m.dynamoStore(env.DYNAMODB_TABLE, m.dynamoClient(env)))
+    : await import('./chat/sqlite.mjs').then(m => m.sqliteStore(env.ONLYYOU_DB_PATH))
+  const delay = Number(env.MOCK_CHAT_DELAY_MS ?? 2000)
+  if (!Number.isFinite(delay) || delay < 0) throw Error('MOCK_CHAT_DELAY_MS 必須為非負數。')
+  const server = createServer((request, response) => serve(request, response, store, delay).catch(error => {
+    if (!(error instanceof ChatError)) console.error('chat storage:', error.name)
+    send(response, error instanceof ChatError ? error.status : 503,
+      { error: error instanceof ChatError ? error.message : '無法讀寫會話，請稍後重試。' })
+  }))
+  server.once('close', () => store.close())
+  return server
+}
+
+async function serve(request, response, store, delay) {
+  const path = request.url.split('?')[0]
+  if (request.method === 'GET' && path === '/health') return send(response, 200, { status: 'ok' })
+  if (path.startsWith('/api/')) {
+    return send(response, 200, await api(request, path, store, delay))
   }
   const file = request.method === 'GET' && files.get(path)
   if (file) {
@@ -55,6 +84,11 @@ createServer(async (request, response) => {
     }
   }
   send(response, 404, { error: '找不到頁面' })
-}).listen(Number(process.env.PORT ?? 8000), process.env.HOST ?? '127.0.0.1', function () {
-  console.log('OnlyYou · http://' + this.address().address + ':' + this.address().port)
-})
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const server = await createApp()
+  server.listen(Number(process.env.PORT ?? 8000), process.env.HOST ?? '127.0.0.1', function () {
+    console.log('OnlyYou · http://' + this.address().address + ':' + this.address().port)
+  })
+}
