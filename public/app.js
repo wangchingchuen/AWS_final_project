@@ -185,14 +185,15 @@ $('#chat-form').addEventListener('submit', async event => {
   save()
   try {
     await ensureSession()
-    const { reply, session } = await request('/api/chat', 'POST', pending)
+    const { reply, session } = await request('/api/chat', 'POST', pending, 45000)
     delete state.pending
     applySession(session)
     if (message.value.trim() === text) message.value = ''
     status.textContent = ''
     speak(reply)
-  } catch {
-    status.textContent = '訊息傳送失敗，請再試一次。'
+  } catch (error) {
+    status.textContent = error.name === 'TimeoutError' ? '等待回覆逾時，請重送這則訊息。' :
+      error instanceof TypeError ? '無法連上聊天室，請再試一次。' : error.message
   } finally {
     send.disabled = false
   }

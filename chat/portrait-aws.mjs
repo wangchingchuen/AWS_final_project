@@ -1,12 +1,10 @@
 import { S3Client, HeadObjectCommand, GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3'
-import { SSMClient, GetParameterCommand } from '@aws-sdk/client-ssm'
 import { ChatError } from './session.mjs'
 import { createPortraitService, renderPortrait } from './portrait.mjs'
 
-export function awsPortraits(env) {
+export function awsPortraits(env, credentials) {
   const options = { region: env.AWS_REGION || 'us-east-1' }
   const s3 = new S3Client(options)
-  const ssm = env.ONLYYOU_CLOUDFLARE_PARAMETER ? new SSMClient(options) : null
   const key = id => ({ Bucket: env.ONLYYOU_PORTRAIT_BUCKET, Key: 'portraits/' + id })
   const images = {
     async exists(id) {
@@ -31,14 +29,7 @@ export function awsPortraits(env) {
     }
   }
   return {
-    ...createPortraitService(images, async description => {
-      let credentials = { accountId: env.CLOUDFLARE_ACCOUNT_ID, token: env.CLOUDFLARE_API_TOKEN }
-      if (ssm) {
-        const out = await ssm.send(new GetParameterCommand({ Name: env.ONLYYOU_CLOUDFLARE_PARAMETER, WithDecryption: true }))
-        credentials = JSON.parse(out.Parameter.Value)
-      }
-      return renderPortrait(credentials, description)
-    }),
-    close() { s3.destroy(); ssm?.destroy() }
+    ...createPortraitService(images, async description => renderPortrait(await credentials.read(), description)),
+    close() { s3.destroy() }
   }
 }

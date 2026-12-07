@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
 import { chat, ChatError, identifier, openSession, updatePartner } from './chat/session.mjs'
+import { gemmaReply, workersCredentials } from './chat/workers-ai.mjs'
 
 const files = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
@@ -29,12 +30,13 @@ async function readBody(request) {
   throw new ChatError(400, '請提供 JSON 物件。')
 }
 
-async function api(request, path, store, delay, portraits) {
+async function api(request, path, { store, delay, portraits, generateReply }) {
   const header = request.headers['x-session-id']
   const method = request.method
   if (path === '/api/portraits/status' && method === 'GET') return { enabled: Boolean(portraits) }
+  if (path === '/api/chat/status' && method === 'GET') return { provider: generateReply ? 'gemma' : 'mock' }
   if (path === '/api/chat' && method === 'POST') {
-    return chat(store, identifier(header ?? randomUUID()), await readBody(request), delay)
+    return chat(store, identifier(header ?? randomUUID()), await readBody(request), delay, generateReply)
   }
   const id = identifier(header)
   if (path === '/api/session/portrait' && method === 'POST') {
@@ -62,27 +64,35 @@ async function api(request, path, store, delay, portraits) {
   throw new ChatError(404, '找不到頁面。')
 }
 
-export async function createApp(env = process.env, { portraits } = {}) {
+export async function createApp(env = process.env, { portraits, fetchModel } = {}) {
   if (env.DYNAMODB_ENDPOINT && !env.DYNAMODB_TABLE) throw Error('請設定 DYNAMODB_TABLE。')
+  const delay = Number(env.MOCK_CHAT_DELAY_MS ?? 2000)
+  if (!Number.isFinite(delay) || delay < 0) throw Error('MOCK_CHAT_DELAY_MS 必須為非負數。')
+  const credentials = await workersCredentials(env)
+  const provider = env.ONLYYOU_CHAT_PROVIDER ?? (credentials ? 'gemma' : 'mock')
+  if (!['gemma', 'mock'].includes(provider)) throw Error('ONLYYOU_CHAT_PROVIDER 必須為 gemma 或 mock。')
+  if (provider === 'gemma' && !credentials) throw Error('使用 Gemma 需要設定 Cloudflare 憑證。')
+  const generateReply = provider === 'gemma'
+    ? (partner, history, text) => gemmaReply(credentials, partner, history, text, fetchModel)
+    : undefined
+  if (!portraits && env.ONLYYOU_PORTRAIT_BUCKET && credentials) {
+    portraits = (await import('./chat/portrait-aws.mjs')).awsPortraits(env, credentials)
+  }
   const store = env.DYNAMODB_TABLE
     ? await import('./chat/dynamo.mjs').then(m => m.dynamoStore(env.DYNAMODB_TABLE, m.dynamoClient(env)))
     : await import('./chat/sqlite.mjs').then(m => m.sqliteStore(env.ONLYYOU_DB_PATH))
-  const delay = Number(env.MOCK_CHAT_DELAY_MS ?? 2000)
-  if (!Number.isFinite(delay) || delay < 0) throw Error('MOCK_CHAT_DELAY_MS 必須為非負數。')
-  if (!portraits && env.ONLYYOU_PORTRAIT_BUCKET &&
-      (env.ONLYYOU_CLOUDFLARE_PARAMETER || (env.CLOUDFLARE_ACCOUNT_ID && env.CLOUDFLARE_API_TOKEN))) {
-    portraits = (await import('./chat/portrait-aws.mjs')).awsPortraits(env)
-  }
-  const server = createServer((request, response) => serve(request, response, store, delay, portraits).catch(error => {
+  const services = { store, delay, portraits, generateReply }
+  const server = createServer((request, response) => serve(request, response, services).catch(error => {
     if (!(error instanceof ChatError)) console.error('chat storage:', error.name)
     send(response, error instanceof ChatError ? error.status : 503,
       { error: error instanceof ChatError ? error.message : '無法讀寫會話，請稍後重試。' })
   }))
-  server.once('close', () => { store.close(); portraits?.close?.() })
+  server.once('close', () => { store.close(); portraits?.close?.(); credentials?.close?.() })
   return server
 }
 
-async function serve(request, response, store, delay, portraits) {
+async function serve(request, response, services) {
+  const { portraits } = services
   const path = request.url.split('?')[0]
   if (request.method === 'GET' && path === '/health') return send(response, 200, { status: 'ok' })
   const image = /^\/portraits\/([a-f0-9]{64})$/.exec(path)
@@ -92,7 +102,7 @@ async function serve(request, response, store, delay, portraits) {
     return response.end(bytes)
   }
   if (path.startsWith('/api/')) {
-    return send(response, 200, await api(request, path, store, delay, portraits))
+    return send(response, 200, await api(request, path, services))
   }
   const file = request.method === 'GET' && files.get(path)
   if (file) {

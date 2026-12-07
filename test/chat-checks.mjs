@@ -7,19 +7,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { probe } from '../scripts/probe-chat.mjs'
 
-async function startApp(t, env) {
-  const socketPath = process.platform === 'win32' ? '\\\\.\\pipe\\onlyyou-' + randomUUID() : join(tmpdir(), randomUUID() + '.sock')
-  const child = fork(new URL('./app-process.mjs', import.meta.url), [socketPath], {
-    env: { ...process.env, ...env, MOCK_CHAT_DELAY_MS: '0' }, stdio: ['ignore', 'ignore', 'inherit', 'ipc']
-  })
-  const exited = once(child, 'exit')
-  async function stop() {
-    if (child.exitCode === null && child.signalCode === null) child.kill()
-    await exited
-  }
-  t.after(stop)
-  await Promise.race([once(child, 'message'), exited.then(() => { throw Error('App 未完成啟動') })])
-  function call(method, path, id, body) {
+export function testSocketPath() {
+  return process.platform === 'win32' ? '\\\\.\\pipe\\onlyyou-' + randomUUID() : join(tmpdir(), randomUUID() + '.sock')
+}
+
+export function jsonCall(socketPath) {
+  return function call(method, path, id, body) {
     return new Promise((resolve, reject) => {
       const headers = { 'Content-Type': 'application/json' }
       if (id) headers['X-Session-Id'] = id
@@ -33,7 +26,21 @@ async function startApp(t, env) {
       req.end(JSON.stringify(body))
     })
   }
-  return { call, stop }
+}
+
+async function startApp(t, env) {
+  const socketPath = testSocketPath()
+  const child = fork(new URL('./app-process.mjs', import.meta.url), [socketPath], {
+    env: { ...process.env, ...env, ONLYYOU_CHAT_PROVIDER: 'mock', MOCK_CHAT_DELAY_MS: '0' }, stdio: ['ignore', 'ignore', 'inherit', 'ipc']
+  })
+  const exited = once(child, 'exit')
+  async function stop() {
+    if (child.exitCode === null && child.signalCode === null) child.kill()
+    await exited
+  }
+  t.after(stop)
+  await Promise.race([once(child, 'message'), exited.then(() => { throw Error('App 未完成啟動') })])
+  return { call: jsonCall(socketPath), stop }
 }
 
 export async function checkFailover(t, env) {

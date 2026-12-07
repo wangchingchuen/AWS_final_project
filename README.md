@@ -6,9 +6,9 @@ OnlyYou 是一個粉色系的伴侶聊天室 Web Service，讓使用者自訂角
 
 | 功能 | 目前可操作的內容 |
 |---|---|
-| 自訂伴侶 | 編輯名字、個性背景和說話語氣。背景顯示在角色卡，語氣會影響模擬回覆。 |
+| 自訂伴侶 | 編輯名字、個性背景和說話語氣。背景顯示在角色卡，Gemma 會依角色設定回覆。 |
 | 生成角色肖像 | 在伴侶設定輸入外觀描述後手動生成。啟用時由 Cloudflare Workers AI 的 FLUX.2 [klein] 4B 出圖，S3 保存圖片，DynamoDB 會話記錄肖像識別碼。角色卡、頭像及合照卡共用這張圖。 |
-| 文字聊天 | 從聊天視窗送出訊息，Node.js API 依語氣和關鍵字回覆。完成對話會增加好感度。 |
+| 文字聊天 | 後端設定 Cloudflare Workers AI 憑證後，Gemma 4 會參考同一會話最近四輪對話，以繁體中文回覆。完成一輪對話增加 2 點好感度。本機也可使用模擬聊天。 |
 | 語音聊天 | 支援瀏覽器語音辨識和回覆朗讀。功能取決於瀏覽器、權限和連線環境，公開 HTTP 下的麥克風功能可能受限。 |
 | 合照卡 | 在瀏覽器用自己的照片與目前的角色肖像製作合照卡，可選兩種樣式並下載 PNG。照片在瀏覽器內處理。 |
 | 排程訊息 | 設定或取消伴侶訊息。開著頁面時，到期就送達。關頁期間到期的訊息會在重新開啟後補送。 |
@@ -24,7 +24,7 @@ npm.cmd start
 
 開啟 [本機 OnlyYou](http://127.0.0.1:8000/)。
 
-- [server.mjs](server.mjs) 提供靜態頁面、健康檢查、聊天與會話 API。模擬回覆預設延遲兩秒，可用 `MOCK_CHAT_DELAY_MS` 調整。
+- [server.mjs](server.mjs) 提供靜態頁面、健康檢查、聊天與會話 API。本機設定伺服器環境變數 `CLOUDFLARE_ACCOUNT_ID` 和 `CLOUDFLARE_API_TOKEN` 後，重新啟動即可使用 Gemma。無憑證時預設使用模擬聊天。壓測時可設定 `ONLYYOU_CHAT_PROVIDER=mock`，並用 `MOCK_CHAT_DELAY_MS` 調整模擬延遲。
 - [組員 2 聊天與資料](docs/member2-chat.md) 包含 DynamoDB 資料設計、本機建表、雙程序容錯驗收及與組員 1 的整合步驟。
 - [public/](public/) 包含聊天介面、粉色響應式版面、原創示範肖像和瀏覽器互動。
 
@@ -98,11 +98,11 @@ flowchart LR
 
 ### Learner Lab 待確認與替代方案
 
-以下基於本課程提供的 Learner Lab Readme。目前 EC2 執行模擬聊天、瀏覽器語音、本機合照卡與頁面內排程。
+以下基於本課程提供的 Learner Lab Readme。聊天室可透過 Cloudflare 生成文字與肖像。語音、合照卡與排程由瀏覽器處理。
 
 | 提案項目 | 目前狀態 |
 |---|---|
-| Bedrock 文字與合照模型 | Lab 清單未列出，模型與呼叫權限未驗證。聊天沿用 Mock。合照沿用本機卡片。 |
+| Bedrock 文字與合照模型 | 聊天可使用 Cloudflare Gemma 4，肖像可使用 Cloudflare FLUX.2。合照由瀏覽器組成。 |
 | CloudFront 與 S3 OAC | CloudFront 未列出。初版由 EC2 提供網頁，S3 本身列為可用。 |
 | Cognito | 清單未列出。本機開發版以隨機測試會話 ID 辨識會話，尚無雲端帳號。 |
 | Polly、Transcribe | 清單未列出。初版的語音依瀏覽器支援與權限。 |

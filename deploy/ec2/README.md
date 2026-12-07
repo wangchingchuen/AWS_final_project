@@ -58,3 +58,9 @@ curl -fsS http://127.0.0.1:8000/health
 在 AWS Parameter Store 建立標準 `SecureString` 參數 `/onlyyou/cloudflare-workers-ai`，值為包含 `accountId` 和 `token` 的 JSON 物件。為 OnlyYou 建立私有 S3 儲存桶並啟用四項封鎖公開存取。EC2 角色需要讀取該參數、讀寫桶內 `portraits/` 的物件，以及辨識缺少物件所需的 `s3:ListBucket`。圖片由網站以同源路徑提供給角色卡與合照畫布。
 
 在 `onlyyou.service` 的 `[Service]` 設定 `Environment=ONLYYOU_PORTRAIT_BUCKET=實際桶名` 和 `Environment=ONLYYOU_CLOUDFLARE_PARAMETER=/onlyyou/cloudflare-workers-ai`。重新載入並重啟服務後，開啟「伴侶設定」，輸入外觀描述，按「生成並套用肖像」。只有外觀描述會送給模型，同一會話的相同描述會重用已儲存的圖。驗收時重新整理頁面、發送聊天並製作合照，核對三處肖像一致。
+
+## Cloudflare 對話
+
+伺服器使用相同的 `ONLYYOU_CLOUDFLARE_PARAMETER` 呼叫 Gemma 4。輸入包含伴侶名字、背景、語氣、同一會話最近四輪對話與當前訊息。角色肖像和聊天共用 Workers AI 帳戶額度。執行模擬負載實驗時設定 `ONLYYOU_CHAT_PROVIDER=mock` 並重啟服務即可切換聊天模式。[Gemma API](https://developers.cloudflare.com/workers-ai/models/gemma-4-26b-a4b-it/) · [免費額度](https://developers.cloudflare.com/workers-ai/platform/pricing/)
+
+驗收時，先確認 `GET /api/chat/status` 回傳 `{"provider":"gemma"}`。先傳「我的報告代號是星河紙船」，再問「剛才我說的代號是什麼？」。核對第二則回覆與代號相符，並重新整理確認兩輪都能讀回。模型回報額度不足或逾時時，頁面會保留原文，可按傳送重試。

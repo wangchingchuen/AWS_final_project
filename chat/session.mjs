@@ -79,13 +79,14 @@ export function savePortrait(store, id, portrait, previousId) {
   })
 }
 
-export async function chat(store, id, body, delay) {
+export async function chat(store, id, body, delay, generateReply) {
   if (typeof body?.message !== 'string' || !body.message.trim() || body.message.length > 500) {
     throw new ChatError(400, '請輸入 1 到 500 字的訊息。')
   }
   const text = body.message.trim()
   const requestId = identifier(body.requestId ?? randomUUID())
-  if (delay > 0) await wait(delay)
+  if (!generateReply && delay > 0) await wait(delay)
+  let reply
   return edit(store, id, async current => {
     const receipt = await store.read(id, 'TURN#' + requestId)
     if (receipt) {
@@ -94,7 +95,11 @@ export async function chat(store, id, body, delay) {
       return { result: { sessionId: id, requestId, reply: receipt.reply, session: await store.read(id, 'SESSION') } }
     }
     const session = current ?? initial()
-    const reply = mockReply(text, body.tone ?? session.partner.tone)
+    const tone = tones.includes(body.tone) ? body.tone : session.partner.tone
+    // Concurrent sends use the conversation seen at submission. A commit retry reuses that answer.
+    reply ??= generateReply
+      ? await generateReply({ ...session.partner, tone }, session.messages, text)
+      : mockReply(text, tone)
     const at = Date.now()
     const turn = { requestId, text, reply, at }
     const messages = [...session.messages, { text, mine: true, requestId, at }, { text: reply, requestId, at }]

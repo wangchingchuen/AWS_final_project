@@ -4,7 +4,7 @@
 
 | 交付項目 | 現況 | 驗收方式 |
 |---|---|---|
-| 聊天與角色設定 | 已實作。預設模擬延遲 2 秒，名字、背景、語氣和好感度隨會話保存。 | 修改角色後從另一個 App 讀回，送出同一個請求兩次只增加一次好感度。 |
+| 聊天與角色設定 | 可用 Cloudflare Gemma 4 依角色與最近四輪對話生成回覆。模擬模式預設延遲 2 秒。 | 修改角色後從另一個 App 讀回，送出同一個請求兩次只增加一次好感度。 |
 | DynamoDB 會話持久化 | 已實作資料表建立、強一致讀取、條件式交易寫入，以及 DynamoDB Local 整合測試。 | 下方的 `test:dynamo` 會在本機端點建立獨立測試表。 |
 | 本機容錯 | 兩個 Node 程序共用 SQLite，已驗證停止一個程序、接續寫入、全部重啟及讀回紀錄。 | `npm.cmd test`。測試套件將模擬延遲調為 0。 |
 | AWS 容錯 | 需組員 1 提供 ALB 與跨兩個可用區的 EC2 測試環境。 | 透過 ALB 實測錯誤率、恢復時間、訊息保存率，並記錄 target 健康狀態。 |
@@ -55,6 +55,7 @@ npm.cmd start
 
 | 請求 | 輸入 | 成功結果 |
 |---|---|---|
+| `GET /api/chat/status` | 無 | `provider` 為 `gemma` 或 `mock`，代表目前設定的回覆模式。 |
 | `POST /api/session` | `X-Session-Id` 和 JSON `{}`。首次可帶 `partner`、`affinity` 承接舊設定。 | 建立或載入會話，重開時沿用已存設定。 |
 | `GET /api/session` | `X-Session-Id` | `partner`、`affinity`、`messages`、`version`。 |
 | `PUT /api/session/partner` | `X-Session-Id` 和 `{name,bio,tone}` | 儲存後的會話。語氣支援「溫柔、俏皮、沉穩」。 |
