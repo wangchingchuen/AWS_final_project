@@ -29,13 +29,24 @@ async function readBody(request) {
   throw new ChatError(400, '請提供 JSON 物件。')
 }
 
-async function api(request, path, store, delay) {
+async function api(request, path, store, delay, portraits) {
   const header = request.headers['x-session-id']
   const method = request.method
+  if (path === '/api/portraits/status' && method === 'GET') return { enabled: Boolean(portraits) }
   if (path === '/api/chat' && method === 'POST') {
     return chat(store, identifier(header ?? randomUUID()), await readBody(request), delay)
   }
   const id = identifier(header)
+  if (path === '/api/session/portrait' && method === 'POST') {
+    if (!portraits) throw new ChatError(503, '肖像服務尚未設定。')
+    const body = await readBody(request)
+    try { return await portraits.create(store, id, body) }
+    catch (error) {
+      if (error instanceof ChatError) throw error
+      console.error('portrait generation:', error.name)
+      throw new ChatError(503, '肖像暫時無法生成或儲存，請稍後重試。')
+    }
+  }
   if (path === '/api/session' && method === 'POST') return openSession(store, id, await readBody(request))
   if (path === '/api/session/partner' && method === 'PUT') return updatePartner(store, id, await readBody(request))
   if (method === 'GET') {
@@ -51,27 +62,37 @@ async function api(request, path, store, delay) {
   throw new ChatError(404, '找不到頁面。')
 }
 
-export async function createApp(env = process.env) {
+export async function createApp(env = process.env, { portraits } = {}) {
   if (env.DYNAMODB_ENDPOINT && !env.DYNAMODB_TABLE) throw Error('請設定 DYNAMODB_TABLE。')
   const store = env.DYNAMODB_TABLE
     ? await import('./chat/dynamo.mjs').then(m => m.dynamoStore(env.DYNAMODB_TABLE, m.dynamoClient(env)))
     : await import('./chat/sqlite.mjs').then(m => m.sqliteStore(env.ONLYYOU_DB_PATH))
   const delay = Number(env.MOCK_CHAT_DELAY_MS ?? 2000)
   if (!Number.isFinite(delay) || delay < 0) throw Error('MOCK_CHAT_DELAY_MS 必須為非負數。')
-  const server = createServer((request, response) => serve(request, response, store, delay).catch(error => {
+  if (!portraits && env.ONLYYOU_PORTRAIT_BUCKET &&
+      (env.ONLYYOU_CLOUDFLARE_PARAMETER || (env.CLOUDFLARE_ACCOUNT_ID && env.CLOUDFLARE_API_TOKEN))) {
+    portraits = (await import('./chat/portrait-aws.mjs')).awsPortraits(env)
+  }
+  const server = createServer((request, response) => serve(request, response, store, delay, portraits).catch(error => {
     if (!(error instanceof ChatError)) console.error('chat storage:', error.name)
     send(response, error instanceof ChatError ? error.status : 503,
       { error: error instanceof ChatError ? error.message : '無法讀寫會話，請稍後重試。' })
   }))
-  server.once('close', () => store.close())
+  server.once('close', () => { store.close(); portraits?.close?.() })
   return server
 }
 
-async function serve(request, response, store, delay) {
+async function serve(request, response, store, delay, portraits) {
   const path = request.url.split('?')[0]
   if (request.method === 'GET' && path === '/health') return send(response, 200, { status: 'ok' })
+  const image = /^\/portraits\/([a-f0-9]{64})$/.exec(path)
+  if (request.method === 'GET' && image && portraits) {
+    const { bytes, type } = await portraits.read(image[1])
+    response.writeHead(200, { 'Content-Type': type, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, max-age=86400, immutable' })
+    return response.end(bytes)
+  }
   if (path.startsWith('/api/')) {
-    return send(response, 200, await api(request, path, store, delay))
+    return send(response, 200, await api(request, path, store, delay, portraits))
   }
   const file = request.method === 'GET' && files.get(path)
   if (file) {

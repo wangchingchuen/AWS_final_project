@@ -24,6 +24,9 @@ if [[ ! -d "$release" ]]; then
   for asset in index.html style.css partner.jpg; do
     test -s "$stage/public/$asset"
   done
+  if [[ -f "$stage/package-lock.json" ]]; then
+    npm ci --prefix "$stage" --omit=dev --ignore-scripts --no-audit --no-fund
+  fi
   mv -T "$stage" "$release"
 fi
 

@@ -25,12 +25,15 @@ function makeId() {
   return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-')
 }
 
-async function request(path, method, body) {
+async function request(path, method, body, timeout = 15000) {
   const response = await fetch(path, {
     method, headers: { 'Content-Type': 'application/json', 'X-Session-Id': state.sessionId },
-    body: JSON.stringify(body), signal: AbortSignal.timeout(15000)
+    body: JSON.stringify(body), signal: AbortSignal.timeout(timeout)
   })
-  if (!response.ok) throw new Error('會話請求失敗')
+  if (!response.ok) {
+    const failure = await response.json().catch(() => ({}))
+    throw new Error(failure.error || '會話請求失敗')
+  }
   return response.json()
 }
 
@@ -51,6 +54,7 @@ function applySession(session) {
   if (session.version < version) return
   version = session.version
   state.partner = session.partner
+  state.portrait = session.portrait
   state.affinity = session.affinity
   state.messages = mergeMessages(session.messages)
   save()
@@ -70,7 +74,16 @@ function save() {
   catch { status.textContent = '瀏覽器無法保存這次的變更。' }
 }
 
+function portraitUrl() {
+  return /^[a-f0-9]{64}$/.test(state.portrait?.id) ? '/portraits/' + state.portrait.id : '/partner.jpg'
+}
+
 function render() {
+  const url = portraitUrl()
+  for (const img of document.querySelectorAll('.chat-head .avatar, .portrait img')) {
+    if (img.getAttribute('src') !== url) img.src = url
+  }
+  $('.portrait img').alt = state.partner.name + '的肖像'
   document.querySelectorAll('[data-name]').forEach(node => { node.textContent = state.partner.name })
   $('#bio').textContent = state.partner.bio
   $('#affinity').textContent = state.affinity + ' / 100'
@@ -81,7 +94,7 @@ function render() {
     if (!item.mine) {
       const avatar = new Image()
       avatar.className = 'avatar'
-      avatar.src = '/partner.jpg'
+      avatar.src = url
       avatar.alt = ''
       row.append(avatar)
     }
@@ -110,6 +123,10 @@ document.querySelectorAll('[data-open]').forEach(button => button.addEventListen
   if (dialog.id === 'settings') {
     const form = $('#settings-form')
     for (const [name, value] of Object.entries(state.partner)) form.elements.namedItem(name).value = value
+    if (!$('#portrait-form button').disabled) {
+      $('#portrait-description').value = state.portrait?.description ?? ''
+      $('#portrait-status').textContent = ''
+    }
   }
   dialog.showModal()
 }))
@@ -132,6 +149,26 @@ $('#settings-form').addEventListener('submit', async event => {
   }
 })
 $('#chat-nav').addEventListener('click', () => message.focus())
+request('/api/portraits/status', 'GET').then(({ enabled }) => { $('#portrait-form').hidden = !enabled }).catch(() => {})
+$('#portrait-form').addEventListener('submit', async event => {
+  event.preventDefault()
+  const button = event.currentTarget.querySelector('button')
+  const description = $('#portrait-description').value.trim()
+  if (!description || button.disabled) return
+  button.disabled = true
+  $('#portrait-description').readOnly = true
+  $('#portrait-status').textContent = '正在生成肖像…'
+  try {
+    await ensureSession()
+    applySession(await request('/api/session/portrait', 'POST', { description }, 120000))
+    $('#portrait-status').textContent = '肖像已套用至角色卡和聊天頭像。'
+  } catch (error) {
+    $('#portrait-status').textContent = error.name === 'TimeoutError' ? '等待逾時，請以相同描述再試一次。' : error.message
+  } finally {
+    button.disabled = false
+    $('#portrait-description').readOnly = false
+  }
+})
 document.querySelectorAll('.suggestions button').forEach(button => button.addEventListener('click', () => {
   message.value = button.textContent
   message.focus()
@@ -225,7 +262,7 @@ $('#photo-form').addEventListener('submit', async event => {
   button.disabled = true
   output.textContent = '正在製作合照卡…'
   try {
-    const [user, partner] = await Promise.all([loadImage(source), loadImage('/partner.jpg')])
+    const [user, partner] = await Promise.all([loadImage(source), loadImage(portraitUrl())])
     const canvas = document.createElement('canvas')
     canvas.width = 800
     canvas.height = 540

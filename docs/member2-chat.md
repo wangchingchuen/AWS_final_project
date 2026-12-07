@@ -77,13 +77,7 @@ npm.cmd start
 ## 五、與組員 1 進行 AWS 驗收
 
 1. 在 Learner Lab 可用期間，由具權限的組員設定 `AWS_REGION=us-east-1` 和 `DYNAMODB_TABLE=OnlyYouChat`，移除 `DYNAMODB_ENDPOINT`。從已安裝 npm 依賴的專案執行 `npm run dynamo:init -- --aws` 建表。平時 App 不會自行建表。
-2. 兩台 EC2 使用同一份程式與上述環境設定。systemd 服務用 `systemctl --user edit onlyyou.service` 的 `[Service]` 區段傳入兩個 `Environment=名稱=值`，然後重新啟動。由 EC2 的 LabInstanceProfile 提供憑證，確認可對此表執行 `GetItem` 與交易內的 `PutItem`。兩台都需要 AWS SDK。現有部署腳本只解壓 Git 版本，可在每台的共用發布目錄執行下列一次性安裝，供其下各版本載入 SDK。更新 SDK 依賴時請同步更新。
-
-   ```bash
-   state="$HOME/.local/share/onlyyou"
-   cp "$state/current/package.json" "$state/package.json"
-   npm install --prefix "$state" --omit=dev
-   ```
+2. 兩台 EC2 使用同一份程式與上述環境設定。systemd 服務用 `systemctl --user edit onlyyou.service` 的 `[Service]` 區段傳入兩個 `Environment=名稱=值`，然後重新啟動。由 EC2 的 LabInstanceProfile 提供憑證，確認可對此表執行 `GetItem` 與交易內的 `PutItem`。部署計時器會依發布版本的 npm 鎖定檔安裝 AWS SDK。
 
 3. 先確認 ALB 有兩個健康 target，各在不同 AZ，並確認從 A 寫入的會話可由 B 直接讀回。使用測試實例。從可連上 ALB 的電腦執行下列指令，替換實際網址。驗收程式會建立自己的會話，只傳送合成測試資料。
 

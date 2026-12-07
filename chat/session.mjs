@@ -69,6 +69,16 @@ export function updatePartner(store, id, input) {
   })
 }
 
+export function savePortrait(store, id, portrait, previousId) {
+  return edit(store, id, current => {
+    if (!current) throw new ChatError(404, '找不到會話。')
+    if (current.portrait?.id === portrait.id) return { result: current }
+    if (current.portrait?.id !== previousId) throw new ChatError(409, '肖像已在其他頁面更新，請重新整理。')
+    const change = { ...current, portrait }
+    return { change, result: change }
+  })
+}
+
 export async function chat(store, id, body, delay) {
   if (typeof body?.message !== 'string' || !body.message.trim() || body.message.length > 500) {
     throw new ChatError(400, '請輸入 1 到 500 字的訊息。')

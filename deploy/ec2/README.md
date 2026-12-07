@@ -44,7 +44,17 @@ curl -fsS http://127.0.0.1:8000/health
 
 ## 每分鐘更新與驗證
 
+有 npm 鎖定檔的版本會在各自的發布目錄執行 `npm ci`。更新既有主機時，請同步安裝新版 `update.sh` 和 `onlyyou-update.service`，再執行 `systemctl --user daemon-reload`。
+
 - EC2 每分鐘讀 GitHub 的 main。只有提交變更時才檢查候選版、切換版本和重新啟動服務。健康檢查失敗會切回上個版本。
 - 合併一次小變更到 GitHub main 後，用 `journalctl --user -u onlyyou-update.service -n 30` 找到 `Deployed <SHA>`，並重新整理網站確認內容。
 - 用 `systemctl --user list-timers onlyyou-update.timer` 查看下次檢查。要暫停部署，執行 `systemctl --user disable --now onlyyou-update.timer`。發布包與版本記錄位於 `~/.local/share/onlyyou`。
 - EC2 會執行 main 發布的程式。組員可照現有流程先在各自分支開發，完成驗證再合併。更新部署腳本或 systemd 設定時，需另外重新安裝對應檔案。
+
+## Cloudflare 角色肖像
+
+使用 Cloudflare Workers Free 方案。從 Workers AI 的 **Use REST API** 建立 Token 並取得 Account ID。[Cloudflare 設定說明](https://developers.cloudflare.com/workers-ai/get-started/rest-api/)
+
+在 AWS Parameter Store 建立標準 `SecureString` 參數 `/onlyyou/cloudflare-workers-ai`，值為包含 `accountId` 和 `token` 的 JSON 物件。為 OnlyYou 建立私有 S3 儲存桶並啟用四項封鎖公開存取。EC2 角色需要讀取該參數、讀寫桶內 `portraits/` 的物件，以及辨識缺少物件所需的 `s3:ListBucket`。圖片由網站以同源路徑提供給角色卡與合照畫布。
+
+在 `onlyyou.service` 的 `[Service]` 設定 `Environment=ONLYYOU_PORTRAIT_BUCKET=實際桶名` 和 `Environment=ONLYYOU_CLOUDFLARE_PARAMETER=/onlyyou/cloudflare-workers-ai`。重新載入並重啟服務後，開啟「伴侶設定」，輸入外觀描述，按「生成並套用肖像」。只有外觀描述會送給模型，同一會話的相同描述會重用已儲存的圖。驗收時重新整理頁面、發送聊天並製作合照，核對三處肖像一致。
