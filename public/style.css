@@ -11,3 +11,12 @@ dialog{width:min(440px,calc(100% - 28px));max-height:90dvh;border:1px solid var(
 #account-button{margin-left:0}
 .link-guest{display:flex;align-items:center;gap:8px}
 .link-guest input{width:auto}
+.weekly-card{margin-top:18px;padding:18px 15px;border:1px solid var(--border);border-radius:15px;background:#fff}
+.weekly-card h3{margin:0 0 6px;font-size:19px}
+#weekly-range{font-size:12px}
+#weekly-summary:not(:empty){margin-top:12px;color:#542e44;font-size:15px}
+#weekly-chart:not([hidden]){display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:18px 0 0;padding:0;list-style:none}
+#weekly-chart li{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:5px;font-size:13px}
+.weekly-bar{width:min(28px,72%);background:var(--pink);border-radius:5px 5px 0 0}
+#weekly-chart time{font-size:11px;color:var(--muted);white-space:nowrap}
+#weekly-action{margin-top:16px}

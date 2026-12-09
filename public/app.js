@@ -151,6 +151,60 @@ function appendScheduledMessage(text) {
 
 }
 
+$('#space-nav').hidden = !account.weeklyReport
+const weeklyAction = $('#weekly-action')
+let weeklyRequest = 0
+async function showWeekly() {
+  const current = ++weeklyRequest
+  const chart = $('#weekly-chart')
+  chart.hidden = true
+  chart.replaceChildren()
+  $('#weekly-range').textContent = ''
+  weeklyAction.hidden = true
+  if (!account.sub) {
+    $('#weekly-summary').textContent = ''
+    weeklyAction.textContent = '登入查看週報'
+    weeklyAction.hidden = false
+    return
+  }
+  $('#weekly-summary').textContent = '正在整理近七天的對話…'
+  try {
+    const { days, activeDays, totalTurns } = await request('/api/reports/weekly', 'POST', {}, 70000)
+    if (current !== weeklyRequest) return
+    const shortDate = date => date.slice(5).replace('-', '/')
+    $('#weekly-range').textContent = shortDate(days[0].date) + ' – ' + shortDate(days[6].date) + '（台北時間）'
+    $('#weekly-summary').textContent = `這七天聊了 ${activeDays} 天，共 ${totalTurns} 輪。`
+    const peak = Math.max(1, ...days.map(day => day.turns))
+    for (const { date, turns } of days) {
+      const item = document.createElement('li')
+      item.setAttribute('aria-label', `${date}，${turns} 輪`)
+      const count = document.createElement('strong')
+      count.textContent = turns
+      const bar = document.createElement('span')
+      bar.className = 'weekly-bar'
+      bar.style.height = Math.max(2, Math.round(turns / peak * 65)) + 'px'
+      const label = document.createElement('time')
+      label.dateTime = date
+      label.textContent = shortDate(date)
+      item.append(count, bar, label)
+      chart.append(item)
+    }
+    chart.hidden = false
+    weeklyAction.textContent = '重新整理'
+  } catch (error) {
+    if (current !== weeklyRequest) return
+    $('#weekly-summary').textContent = error.name === 'TimeoutError' ? '週報讀取逾時。' : error.message
+    weeklyAction.textContent = '重試'
+  }
+  weeklyAction.hidden = false
+}
+weeklyAction.addEventListener('click', () => {
+  if (account.sub) return showWeekly()
+  $('#space').close()
+  $('#account-button').click()
+})
+$('#space').addEventListener('close', () => { weeklyRequest++ })
+
 document.querySelectorAll('[data-open]').forEach(button => button.addEventListener('click', () => {
   const dialog = document.getElementById(button.dataset.open)
   if (dialog.id === 'settings') {
@@ -162,6 +216,7 @@ document.querySelectorAll('[data-open]').forEach(button => button.addEventListen
     }
   }
   dialog.showModal()
+  if (dialog.id === 'space') showWeekly()
 }))
 document.querySelectorAll('[data-close]').forEach(button => button.addEventListener('click', () => button.closest('dialog').close()))
 const accountButton = $('#account-button')

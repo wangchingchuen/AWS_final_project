@@ -1,0 +1,62 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Private, short-lived data for OnlyYou companion reports
+Resources:
+  WeeklyBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub 'onlyyou-weekly-${AWS::AccountId}-${AWS::Region}'
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireSnapshotsResultsAndCache
+            Status: Enabled
+            Prefix: ''
+            ExpirationInDays: 2
+  AnalyticsDatabase:
+    Type: AWS::Glue::Database
+    Properties:
+      CatalogId: !Ref AWS::AccountId
+      DatabaseInput: { Name: onlyyou_analytics }
+  WeeklyTurns:
+    Type: AWS::Glue::Table
+    Properties:
+      CatalogId: !Ref AWS::AccountId
+      DatabaseName: !Ref AnalyticsDatabase
+      TableInput:
+        Name: weekly_turns
+        TableType: EXTERNAL_TABLE
+        Parameters:
+          EXTERNAL: 'TRUE'
+          projection.enabled: 'true'
+          projection.snapshot.type: injected
+          storage.location.template: !Sub 's3://${WeeklyBucket}/input/${!snapshot}/'
+        PartitionKeys:
+          - { Name: snapshot, Type: string }
+        StorageDescriptor:
+          Location: !Sub 's3://${WeeklyBucket}/input/'
+          Columns:
+            - { Name: chat_day, Type: string }
+          InputFormat: org.apache.hadoop.mapred.TextInputFormat
+          OutputFormat: org.apache.hadoop.hive.ql.io.HiveIgnoreKeyTextOutputFormat
+          SerdeInfo:
+            SerializationLibrary: org.apache.hadoop.hive.serde2.lazy.LazySimpleSerDe
+  WeeklyWorkgroup:
+    Type: AWS::Athena::WorkGroup
+    Properties:
+      Name: onlyyou-weekly
+      WorkGroupConfiguration:
+        EnforceWorkGroupConfiguration: true
+        BytesScannedCutoffPerQuery: 10485760
+        ResultConfiguration:
+          OutputLocation: !Sub 's3://${WeeklyBucket}/results/'
+          EncryptionConfiguration: { EncryptionOption: SSE_S3 }
+Outputs:
+  WeeklyBucketName:
+    Value: !Ref WeeklyBucket

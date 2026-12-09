@@ -1,5 +1,5 @@
 import {
-  CreateTableCommand, DescribeTableCommand, DynamoDBClient, GetItemCommand,
+  CreateTableCommand, DescribeTableCommand, DynamoDBClient, GetItemCommand, QueryCommand,
   TransactWriteItemsCommand, waitUntilTableExists
 } from '@aws-sdk/client-dynamodb'
 
@@ -40,6 +40,19 @@ export function dynamoStore(TableName, client = dynamoClient()) {
     async read(id, kind) {
       const { Item } = await client.send(new GetItemCommand({ TableName, Key: key(id, kind), ConsistentRead: true }))
       return Item && JSON.parse(Item.payload.S)
+    },
+    async *turnTimes(room, signal) {
+      let cursor
+      do {
+        const page = await client.send(new QueryCommand({
+          TableName, ConsistentRead: true, ExclusiveStartKey: cursor,
+          KeyConditionExpression: 'pk = :room AND begins_with(sk, :turn)',
+          ExpressionAttributeValues: { ':room': { S: room }, ':turn': { S: 'TURN#' } },
+          ProjectionExpression: 'payload'
+        }), { abortSignal: signal })
+        yield page.Items.map(item => JSON.parse(item.payload.S).at)
+        cursor = page.LastEvaluatedKey
+      } while (cursor)
     },
     claim(account, room, expected, session) {
       return this.commit(room, expected, session, undefined, account)

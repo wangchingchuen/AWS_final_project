@@ -32,7 +32,7 @@ async function readBody(request) {
   throw new ChatError(400, '請提供 JSON 物件。')
 }
 
-async function api(request, path, { store: database, delay, portraits, generateReply, auth }, response) {
+async function api(request, path, { store: database, delay, portraits, generateReply, auth, weekly }, response) {
   const header = request.headers['x-session-id']
   const method = request.method
   if (path === '/api/portraits/status' && method === 'GET') return { enabled: Boolean(portraits) }
@@ -46,7 +46,8 @@ async function api(request, path, { store: database, delay, portraits, generateR
       auth.clear(response)
     }
     const room = identity && await database.read(identity.account, 'ROOM')
-    return { enabled: true, origin: auth.origin, sub: identity?.sub ?? null, adoptedGuest: Boolean(room && room === header) }
+    return { enabled: true, origin: auth.origin, sub: identity?.sub ?? null,
+      weeklyReport: Boolean(weekly), adoptedGuest: Boolean(room && room === header) }
   }
   const identity = await auth?.identity(request)
   const viewer = request.headers['x-onlyyou-viewer']
@@ -57,6 +58,16 @@ async function api(request, path, { store: database, delay, portraits, generateR
   const accountRoom = identity && await database.read(identity.account, 'ROOM')
   if (identity && !accountRoom) throw new ChatError(409, '請先連結聊天室。')
   const store = roomStore(database, identity?.account)
+  if (path === '/api/reports/weekly' && method === 'POST') {
+    if (!identity) throw new ChatError(401, '請先登入查看週報。')
+    if (!weekly) throw new ChatError(503, '週報尚未啟用。')
+    try { return await weekly.get(identity.account, accountRoom) }
+    catch (error) {
+      if (error instanceof ChatError) throw error
+      console.error('weekly report:', error.name, error.message)
+      throw new ChatError(503, '週報暫時無法產生，請稍後重試。')
+    }
+  }
   if (path === '/api/chat' && method === 'POST') {
     return chat(store, accountRoom || identifier(header ?? randomUUID()), await readBody(request), delay, generateReply)
   }
@@ -86,7 +97,7 @@ async function api(request, path, { store: database, delay, portraits, generateR
   throw new ChatError(404, '找不到頁面。')
 }
 
-export async function createApp(env = process.env, { portraits, fetchModel, auth } = {}) {
+export async function createApp(env = process.env, { portraits, fetchModel, auth, weekly } = {}) {
   if (env.DYNAMODB_ENDPOINT && !env.DYNAMODB_TABLE) throw Error('請設定 DYNAMODB_TABLE。')
   const delay = Number(env.MOCK_CHAT_DELAY_MS ?? 2000)
   if (!Number.isFinite(delay) || delay < 0) throw Error('MOCK_CHAT_DELAY_MS 必須為非負數。')
@@ -103,13 +114,17 @@ export async function createApp(env = process.env, { portraits, fetchModel, auth
   const store = env.DYNAMODB_TABLE
     ? await import('./chat/dynamo.mjs').then(m => m.dynamoStore(env.DYNAMODB_TABLE, m.dynamoClient(env)))
     : await import('./chat/sqlite.mjs').then(m => m.sqliteStore(env.ONLYYOU_DB_PATH))
-  const services = { store, delay, portraits, generateReply, auth: auth ?? await cognitoAuth(env) }
+  if (!weekly && env.ONLYYOU_WEEKLY_BUCKET) {
+    if (!env.DYNAMODB_TABLE) throw Error('週報需要設定 DYNAMODB_TABLE。')
+    weekly = (await import('./chat/weekly.mjs')).weeklyReports(env.ONLYYOU_WEEKLY_BUCKET, store)
+  }
+  const services = { store, delay, portraits, generateReply, auth: auth ?? await cognitoAuth(env), weekly }
   const server = createServer((request, response) => serve(request, response, services).catch(error => {
     if (!(error instanceof ChatError)) console.error('chat storage:', error.name)
     send(response, error instanceof ChatError ? error.status : 503,
       { error: error instanceof ChatError ? error.message : '無法讀寫會話，請稍後重試。' })
   }))
-  server.once('close', () => { store.close(); portraits?.close?.(); credentials?.close?.() })
+  server.once('close', () => { store.close(); portraits?.close?.(); credentials?.close?.(); weekly?.close?.() })
   return server
 }
 

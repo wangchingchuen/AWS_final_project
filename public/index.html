@@ -17,6 +17,7 @@
         <button class="active" id="chat-nav"><span>◌</span> 聊天室</button>
         <button data-open="photo"><span>▧</span> 合照相簿</button>
         <button data-open="schedule"><span>◷</span> 排程訊息</button>
+        <button id="space-nav" data-open="space" hidden><span>♡</span> 我的空間</button>
       </nav>
     </aside>
     <section class="chat" aria-label="聊天室">
@@ -35,6 +36,16 @@
       <div class="bond"><div><span>♡ 好感度</span><strong id="affinity">12 / 100</strong></div><progress id="progress" max="100" value="12"></progress><button class="quiet" data-open="settings">編輯伴侶資料　→</button></div>
     </aside>
   </main>
+  <dialog id="space" aria-labelledby="space-title">
+    <header><h2 id="space-title">我的空間</h2><button type="button" data-close aria-label="關閉">×</button></header>
+    <section class="weekly-card" aria-labelledby="weekly-title">
+      <h3 id="weekly-title">我的陪伴週報</h3>
+      <p id="weekly-range"></p>
+      <p id="weekly-summary" role="status"></p>
+      <ol id="weekly-chart" aria-label="近七天每日聊天輪數" hidden></ol>
+      <button type="button" class="quiet" id="weekly-action" hidden></button>
+    </section>
+  </dialog>
   <dialog id="account-dialog"><form id="login-form" method="post">
     <header><h2>帳號登入</h2><button type="button" data-close aria-label="關閉">×</button></header>
     <label class="link-guest"><input type="checkbox" id="link-guest" checked>首次登入時連結這段訪客對話</label>
