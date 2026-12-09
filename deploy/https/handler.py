@@ -1,0 +1,59 @@
+"""OnlyYou's Lambda Function URL forwards requests to one EC2 private address."""
+
+import base64
+import http.client
+import os
+import re
+
+import boto3
+from botocore.config import Config
+
+
+# A buffered Lambda response must fit in 6 MiB after base64 and JSON encoding.
+INLINE_BYTES = 4 * 1024 * 1024
+REQUEST_HEADERS = {"content-type", "origin", "x-session-id", "x-onlyyou-viewer"}
+RESPONSE_HEADERS = {"content-type", "cache-control", "location", "referrer-policy",
+                    "x-content-type-options"}
+
+
+def handler(event, context):
+    request = event["requestContext"]
+    path = event["rawPath"]
+    if not path.startswith("/") or path.startswith("//"):
+        return {"statusCode": 400}
+    method = request["http"]["method"]
+    if method not in {"GET", "PUT", "POST"}:
+        return {"statusCode": 405}
+    raw_body = event.get("body") or ""
+    if len(raw_body) > 65536:
+        return {"statusCode": 413}
+    body = base64.b64decode(raw_body) if event.get("isBase64Encoded") else raw_body.encode()
+    headers = {k: v for k, v in event["headers"].items() if k.lower() in REQUEST_HEADERS}
+    headers["Host"] = request["domainName"]
+    if event.get("cookies"):
+        headers["Cookie"] = "; ".join(event["cookies"])
+    query = event.get("rawQueryString")
+    target = path + ("?" + query if query else "")
+    conn = http.client.HTTPConnection(os.environ["ONLYYOU_EC2_PRIVATE_IP"], 8000, timeout=100)
+    try:
+        conn.request(method, target, body=body, headers=headers)
+        res = conn.getresponse()
+        data = res.read(INLINE_BYTES + 1)
+        if len(data) > INLINE_BYTES:
+            # Larger portraits stay in their existing private bucket. The signed link expires in a minute.
+            image = re.fullmatch(r"/portraits/([a-f0-9]{64})", path)
+            if method != "GET" or res.status != 200 or not image:
+                return {"statusCode": 502}
+            s3 = boto3.client("s3", config=Config(signature_version="s3v4", s3={"us_east_1_regional_endpoint": "regional"}))
+            url = s3.generate_presigned_url("get_object", Params={
+                "Bucket": os.environ["ONLYYOU_PORTRAIT_BUCKET"], "Key": "portraits/" + image[1]
+            }, ExpiresIn=60)
+            return {"statusCode": 307, "headers": {"location": url, "cache-control": "no-store"}}
+        fields = {k.lower(): v for k, v in res.getheaders() if k.lower() in RESPONSE_HEADERS}
+        fields["strict-transport-security"] = "max-age=31536000"
+        return {"statusCode": res.status, "headers": fields, "cookies": res.headers.get_all("Set-Cookie") or [],
+                "isBase64Encoded": True, "body": base64.b64encode(data).decode("ascii")}
+    except (OSError, http.client.HTTPException):
+        return {"statusCode": 503, "headers": {"cache-control": "no-store"}, "body": "OnlyYou is temporarily unavailable."}
+    finally:
+        conn.close()

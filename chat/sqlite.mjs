@@ -20,6 +20,18 @@ export function sqliteStore(path = join(homedir(), '.local', 'share', 'onlyyou',
       const row = item.get(id, sk)
       return row && JSON.parse(row.payload)
     },
+    claim(account, room, expected, session) {
+      db.exec('BEGIN IMMEDIATE')
+      try {
+        const mapping = create.run(account, 'ROOM', null, JSON.stringify(room))
+        const payload = JSON.stringify(session)
+        const saved = expected ? update.run(session.version, payload, room, expected)
+          : create.run(room, 'SESSION', session.version, payload)
+        if (!mapping.changes || !saved.changes) { db.exec('ROLLBACK'); return false }
+        db.exec('COMMIT')
+        return true
+      } catch (error) { db.exec('ROLLBACK'); throw error }
+    },
     commit(id, expected, session, turn) {
       db.exec('BEGIN IMMEDIATE')
       try {

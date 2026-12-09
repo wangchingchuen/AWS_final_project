@@ -5,6 +5,19 @@
 }
 let saved
 try { saved = JSON.parse(localStorage.getItem('onlyyou-v1')) } catch {}
+const accountResponse = await fetch('/api/account/status', {
+  cache: 'no-store', headers: saved?.sessionId ? { 'X-Session-Id': saved.sessionId } : {}
+}).catch(() => null)
+if (!accountResponse?.ok) {
+  document.querySelector('#status').textContent = '目前無法載入帳號狀態，請重新整理。'
+  throw Error('Account service unavailable')
+}
+const account = await accountResponse.json()
+const accountCache = account.sub ? 'onlyyou-device-' + account.sub : null
+if (accountCache) {
+  if (account.adoptedGuest) localStorage.removeItem('onlyyou-v1')
+  try { saved = JSON.parse(sessionStorage.getItem(accountCache)) } catch { saved = null }
+}
 const state = { ...defaults, ...saved }
 // Old chats and scheduled deliveries belong to this browser. New chat turns come from the shared session.
 state.localMessages ??= [...state.messages]
@@ -26,11 +39,23 @@ function makeId() {
 }
 
 async function request(path, method, body, timeout = 15000) {
+  const headers = { 'Content-Type': 'application/json', 'X-OnlyYou-Viewer': account.sub || 'guest' }
+  if (!account.sub) headers['X-Session-Id'] = state.sessionId
   const response = await fetch(path, {
-    method, headers: { 'Content-Type': 'application/json', 'X-Session-Id': state.sessionId },
+    method, headers,
     body: JSON.stringify(body), signal: AbortSignal.timeout(timeout)
   })
   if (!response.ok) {
+    if (response.status === 401 && account.enabled) {
+      if (accountCache) sessionStorage.removeItem(accountCache)
+      location.replace('/')
+      throw Error('請重新登入。')
+    }
+    if (response.status === 403 && !account.sub && path === '/api/session') {
+      localStorage.removeItem('onlyyou-v1')
+      location.replace('/')
+      throw Error('訪客對話已連結帳號。')
+    }
     const failure = await response.json().catch(() => ({}))
     throw new Error(failure.error || '會話請求失敗')
   }
@@ -64,13 +89,21 @@ function applySession(session) {
 function ensureSession() {
   if (!opening) {
     opening = request('/api/session', 'POST', { partner: state.partner, affinity: state.affinity })
-      .then(applySession).catch(error => { opening = undefined; throw error })
+      .then(session => {
+        applySession(session)
+        startDeviceState()
+      }).catch(error => { opening = undefined; throw error })
   }
   return opening
 }
 
 function save() {
-  try { localStorage.setItem('onlyyou-v1', JSON.stringify(state)) }
+  try {
+    if (accountCache) {
+      const { jobs, localMessages, pending } = state
+      sessionStorage.setItem(accountCache, JSON.stringify({ jobs, localMessages, pending }))
+    } else localStorage.setItem('onlyyou-v1', JSON.stringify(state))
+  }
   catch { status.textContent = '瀏覽器無法保存這次的變更。' }
 }
 
@@ -131,6 +164,38 @@ document.querySelectorAll('[data-open]').forEach(button => button.addEventListen
   dialog.showModal()
 }))
 document.querySelectorAll('[data-close]').forEach(button => button.addEventListener('click', () => button.closest('dialog').close()))
+const accountButton = $('#account-button')
+if (account.enabled) {
+  accountButton.hidden = false
+  accountButton.textContent = account.sub ? '登出' : '登入'
+  const form = $('#login-form')
+  form.action = new URL('/auth/login', account.origin).href
+  accountButton.addEventListener('click', () => {
+    if (!account.sub) return $('#account-dialog').showModal()
+    sessionStorage.removeItem(accountCache)
+    const logout = document.createElement('form')
+    logout.method = 'post'
+    logout.action = '/auth/logout'
+    document.body.append(logout)
+    logout.submit()
+  })
+  form.addEventListener('submit', async event => {
+    event.preventDefault()
+    const button = form.querySelector('.primary')
+    button.disabled = true
+    try {
+      if ($('#link-guest').checked) await ensureSession()
+      form.elements.guestId.value = $('#link-guest').checked ? state.sessionId : ''
+      form.submit()
+    } catch (error) { $('#login-error').textContent = error.message; button.disabled = false }
+  })
+  const failure = new URLSearchParams(location.search).get('login')
+  if (failure) {
+    history.replaceState(null, '', '/')
+    $('#login-error').textContent = failure === 'claimed' ? '這段對話無法連結。可取消勾選後登入。' : '登入未完成，請再試一次。'
+    $('#account-dialog').showModal()
+  }
+}
 $('#settings-form').addEventListener('submit', async event => {
   event.preventDefault()
   const values = Object.fromEntries(new FormData(event.currentTarget))
@@ -198,7 +263,6 @@ $('#chat-form').addEventListener('submit', async event => {
     send.disabled = false
   }
 })
-render()
 let speaking = false
 function speak(text) {
   if (!speaking) return
@@ -238,6 +302,7 @@ $('#mic').addEventListener('click', () => {
 
 function loadImage(src) {
   const image = new Image()
+  image.crossOrigin = 'anonymous'
   image.src = src
   return image.decode().then(() => image)
 }
@@ -340,16 +405,26 @@ $('#schedule-form').addEventListener('submit', event => {
   renderJobs()
 })
 $('#schedule-time').addEventListener('input', event => event.target.setCustomValidity(''))
-renderJobs()
-deliverJobs()
-setInterval(deliverJobs, 1000)
-save()
-if (state.pending) message.value = state.pending.message
-ensureSession().then(() => {
+window.addEventListener('pageshow', event => { if (event.persisted) location.reload() })
+document.addEventListener('visibilitychange', async () => {
+  if (!account.enabled || document.visibilityState !== 'visible') return
+  try {
+    const current = await request('/api/account/status', 'GET')
+    if (current.sub !== account.sub) return location.reload()
+    if (account.sub) applySession(await request('/api/session', 'GET'))
+  } catch { status.textContent = '目前無法更新對話，請重新整理。' }
+})
+// Check ownership before displaying a previously cached guest conversation.
+function startDeviceState() {
+  if (state.pending && !message.value) message.value = state.pending.message
+  renderJobs()
+  deliverJobs()
+  setInterval(deliverJobs, 1000)
   if (state.pending && state.messages.some(m => m.requestId === state.pending.requestId)) {
     if (message.value === state.pending.message) message.value = ''
     delete state.pending
     save()
   }
-}).catch(() => { status.textContent = '目前無法載入會話，傳送時會再試一次。' })
+}
+ensureSession().catch(() => { status.textContent = '目前無法載入會話，傳送時會再試一次。' })
 

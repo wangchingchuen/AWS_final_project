@@ -64,3 +64,25 @@ curl -fsS http://127.0.0.1:8000/health
 伺服器使用相同的 `ONLYYOU_CLOUDFLARE_PARAMETER` 呼叫 Gemma 4。輸入包含伴侶名字、背景、語氣、同一會話最近四輪對話與當前訊息。角色肖像和聊天共用 Workers AI 帳戶額度。執行模擬負載實驗時設定 `ONLYYOU_CHAT_PROVIDER=mock` 並重啟服務即可切換聊天模式。[Gemma API](https://developers.cloudflare.com/workers-ai/models/gemma-4-26b-a4b-it/) · [免費額度](https://developers.cloudflare.com/workers-ai/platform/pricing/)
 
 驗收時，先確認 `GET /api/chat/status` 回傳 `{"provider":"gemma"}`。先傳「我的報告代號是星河紙船」，再問「剛才我說的代號是什麼？」。核對第二則回覆與代號相符，並重新整理確認兩輪都能讀回。模型回報額度不足或逾時時，頁面會保留原文，可按傳送重試。
+
+## Cognito 帳號登入
+
+OnlyYou 的固定 HTTPS 網址由 `onlyyou-https` Lambda Function URL 提供。轉送程式位於 `deploy/https/handler.py`，透過 VPC 連到 `onlyyou-web` 的私有 IP 與 TCP 8000。一般 EC2 停機再啟動會保留這個私有 IP。更換實例時須一併更新 Lambda 的 `ONLYYOU_EC2_PRIVATE_IP` 和安全群組的目的位址。超過 4 MiB 的角色肖像使用私有 S3 物件的一分鐘簽署網址，桶的 GET CORS 規則允許網站來源。[開啟 OnlyYou](https://orn46aqoajd7by46c56hljcace0lmlfr.lambda-url.us-east-1.on.aws/)
+
+現有 EC2 的 systemd 在每次啟動時執行 `deploy/ec2/guest-origin.sh`，從 IMDSv2 取得當次的公開 IPv4，供原 HTTP 網址上的訪客連結對話。一般使用者可直接收藏固定 HTTPS 網址。
+
+使用 Cognito User Pool 的登入頁、支援註冊的設定，以及沒有 client secret 的 App Client。App Client 啟用 Cognito 登入、Authorization code grant 與 `openid` scope。將公開網站的 `/auth/callback` 登記為 callback URL，網站根路徑 `/` 登記為 sign-out URL。手機與電腦使用相同的 HTTPS 網址；本機開發可用 `http://localhost:8000`。[AWS 授權端點文件](https://docs.aws.amazon.com/cognito/latest/developerguide/authorization-endpoint.html)
+
+在 `onlyyou.service` 的 `[Service]` 區段設定下列值，然後重新載入並重啟。反向代理請保留公開網站的 `Host`，並將 `/api/*` 和 `/auth/*` 送到 Node 服務。若使用 CDN，這些路徑需要停用快取並轉送 cookie、Origin、會話標頭及查詢字串。
+
+| 環境變數 | 值 |
+|---|---|
+| `COGNITO_USER_POOL_ID` | User Pool ID，例如 `us-east-1_Example` |
+| `COGNITO_CLIENT_ID` | App Client ID |
+| `COGNITO_DOMAIN` | Cognito 登入網域的完整 HTTPS origin |
+| `ONLYYOU_PUBLIC_ORIGIN` | 手機和電腦共用的 HTTPS 網站 origin |
+| `ONLYYOU_GUEST_ORIGIN` | 選填。原有訪客網站的完整 origin（含連接埠），讓使用者可從舊網址帶入原對話 |
+
+第一次請從有舊對話的瀏覽器按「登入」，勾選「首次登入時連結這段訪客對話」。密碼和驗證碼輸入在 Cognito 登入頁。登入成功後，DynamoDB 以交易同時建立帳號的 `ROOM` 對應並更新原 `SESSION` 的擁有者與版本，舊的 `TURN#` 紀錄仍可讀回。已連結帳號的使用者每次登入都回到同一段對話。其他裝置的訪客紀錄各自保留。瀏覽器內的排程與舊版純本機訊息只在原裝置使用。
+
+驗收時分別用手機、電腦登入同一帳號，交替送出兩輪對話，再重新整理核對紀錄。以另一個帳號登入應看到獨立聊天室。公開部署前可用 `npm test` 驗證登入流程，`npm run test:dynamo` 會另外檢查兩個帳號同時認領訪客時的資料庫交易。

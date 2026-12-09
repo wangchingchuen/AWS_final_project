@@ -9,7 +9,7 @@
   <script type="module" src="/app.js"></script>
 </head>
 <body>
-  <header class="top"><a class="brand" href="/" aria-label="OnlyYou 首頁"><span>♡</span> OnlyYou<i>.</i></a><button class="quiet" data-open="settings">⚙　伴侶設定</button></header>
+  <header class="top"><a class="brand" href="/" aria-label="OnlyYou 首頁"><span>♡</span> OnlyYou<i>.</i></a><button class="quiet" data-open="settings">⚙　伴侶設定</button><button class="quiet" id="account-button" hidden>登入</button></header>
   <main class="layout">
     <aside class="rail" aria-label="互動功能">
       <div class="rail-intro"><h1>只屬於你</h1></div>
@@ -35,6 +35,12 @@
       <div class="bond"><div><span>♡ 好感度</span><strong id="affinity">12 / 100</strong></div><progress id="progress" max="100" value="12"></progress><button class="quiet" data-open="settings">編輯伴侶資料　→</button></div>
     </aside>
   </main>
+  <dialog id="account-dialog"><form id="login-form" method="post">
+    <header><h2>帳號登入</h2><button type="button" data-close aria-label="關閉">×</button></header>
+    <label class="link-guest"><input type="checkbox" id="link-guest" checked>首次登入時連結這段訪客對話</label>
+    <input type="hidden" name="guestId"><button class="primary">前往登入或註冊</button>
+    <output id="login-error" role="status"></output>
+  </form></dialog>
   <dialog id="settings"><form id="settings-form"><header><h2>伴侶設定</h2><button type="button" data-close aria-label="關閉">×</button></header><label>名字<input name="name" required maxlength="20"></label><label>個性與背景<textarea name="bio" required maxlength="200"></textarea></label><label>說話語氣<select name="tone"><option>溫柔</option><option>俏皮</option><option>沉穩</option></select></label><button class="primary">儲存設定</button><output id="settings-error" role="status"></output></form>
     <form id="portrait-form" hidden>
       <label>肖像外觀描述<textarea id="portrait-description" required maxlength="400" placeholder="例如：短髮、黃色帽T，站在傍晚的校園"></textarea></label>

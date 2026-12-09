@@ -4,6 +4,8 @@ import { randomUUID } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
 import { chat, ChatError, identifier, openSession, updatePartner } from './chat/session.mjs'
 import { gemmaReply, workersCredentials } from './chat/workers-ai.mjs'
+import { cognitoAuth } from './chat/cognito.mjs'
+import { roomStore } from './chat/accounts.mjs'
 
 const files = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
@@ -30,15 +32,35 @@ async function readBody(request) {
   throw new ChatError(400, '請提供 JSON 物件。')
 }
 
-async function api(request, path, { store, delay, portraits, generateReply }) {
+async function api(request, path, { store: database, delay, portraits, generateReply, auth }, response) {
   const header = request.headers['x-session-id']
   const method = request.method
   if (path === '/api/portraits/status' && method === 'GET') return { enabled: Boolean(portraits) }
   if (path === '/api/chat/status' && method === 'GET') return { provider: generateReply ? 'gemma' : 'mock' }
-  if (path === '/api/chat' && method === 'POST') {
-    return chat(store, identifier(header ?? randomUUID()), await readBody(request), delay, generateReply)
+  if (path === '/api/account/status' && method === 'GET') {
+    if (!auth) return { enabled: false }
+    let identity
+    try { identity = await auth.identity(request) }
+    catch (error) {
+      if (error.status !== 401) throw error
+      auth.clear(response)
+    }
+    const room = identity && await database.read(identity.account, 'ROOM')
+    return { enabled: true, origin: auth.origin, sub: identity?.sub ?? null, adoptedGuest: Boolean(room && room === header) }
   }
-  const id = identifier(header)
+  const identity = await auth?.identity(request)
+  const viewer = request.headers['x-onlyyou-viewer']
+  if ((viewer || identity) && viewer !== (identity?.sub ?? 'guest')) {
+    throw new ChatError(401, '登入狀態已變更，請重新開啟聊天室。')
+  }
+  if (identity && method !== 'GET') auth.checkOrigin(request)
+  const accountRoom = identity && await database.read(identity.account, 'ROOM')
+  if (identity && !accountRoom) throw new ChatError(409, '請先連結聊天室。')
+  const store = roomStore(database, identity?.account)
+  if (path === '/api/chat' && method === 'POST') {
+    return chat(store, accountRoom || identifier(header ?? randomUUID()), await readBody(request), delay, generateReply)
+  }
+  const id = accountRoom || identifier(header)
   if (path === '/api/session/portrait' && method === 'POST') {
     if (!portraits) throw new ChatError(503, '肖像服務尚未設定。')
     const body = await readBody(request)
@@ -64,7 +86,7 @@ async function api(request, path, { store, delay, portraits, generateReply }) {
   throw new ChatError(404, '找不到頁面。')
 }
 
-export async function createApp(env = process.env, { portraits, fetchModel } = {}) {
+export async function createApp(env = process.env, { portraits, fetchModel, auth } = {}) {
   if (env.DYNAMODB_ENDPOINT && !env.DYNAMODB_TABLE) throw Error('請設定 DYNAMODB_TABLE。')
   const delay = Number(env.MOCK_CHAT_DELAY_MS ?? 2000)
   if (!Number.isFinite(delay) || delay < 0) throw Error('MOCK_CHAT_DELAY_MS 必須為非負數。')
@@ -81,7 +103,7 @@ export async function createApp(env = process.env, { portraits, fetchModel } = {
   const store = env.DYNAMODB_TABLE
     ? await import('./chat/dynamo.mjs').then(m => m.dynamoStore(env.DYNAMODB_TABLE, m.dynamoClient(env)))
     : await import('./chat/sqlite.mjs').then(m => m.sqliteStore(env.ONLYYOU_DB_PATH))
-  const services = { store, delay, portraits, generateReply }
+  const services = { store, delay, portraits, generateReply, auth: auth ?? await cognitoAuth(env) }
   const server = createServer((request, response) => serve(request, response, services).catch(error => {
     if (!(error instanceof ChatError)) console.error('chat storage:', error.name)
     send(response, error instanceof ChatError ? error.status : 503,
@@ -94,6 +116,9 @@ export async function createApp(env = process.env, { portraits, fetchModel } = {
 async function serve(request, response, services) {
   const { portraits } = services
   const path = request.url.split('?')[0]
+  if (path.startsWith('/auth/') && services.auth) {
+    return services.auth.handle(request, response, new URL(request.url, services.auth.origin), services.store)
+  }
   if (request.method === 'GET' && path === '/health') return send(response, 200, { status: 'ok' })
   const image = /^\/portraits\/([a-f0-9]{64})$/.exec(path)
   if (request.method === 'GET' && image && portraits) {
@@ -102,7 +127,7 @@ async function serve(request, response, services) {
     return response.end(bytes)
   }
   if (path.startsWith('/api/')) {
-    return send(response, 200, await api(request, path, services))
+    return send(response, 200, await api(request, path, services, response))
   }
   const file = request.method === 'GET' && files.get(path)
   if (file) {

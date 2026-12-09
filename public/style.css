@@ -8,3 +8,6 @@ dialog{width:min(440px,calc(100% - 28px));max-height:90dvh;border:1px solid var(
 @media(max-width:760px){.top{height:62px;padding:0 15px}.rail-intro,.profile{display:none}.brand{font-size:27px}.layout{margin:10px auto;width:calc(100% - 20px);height:calc(100dvh - 82px);min-height:385px;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}.rail{padding:4px}.rail nav{display:flex;justify-content:space-around;gap:0}.rail nav button{padding:7px 5px;font-size:12px}.rail nav span{width:auto}.chat-head{padding:11px}.composer{padding-inline:10px}}
 #portrait-form[hidden]{display:none}
 #portrait-form{margin-top:16px;padding-top:16px;border-top:1px solid var(--border)}
+#account-button{margin-left:0}
+.link-guest{display:flex;align-items:center;gap:8px}
+.link-guest input{width:auto}

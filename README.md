@@ -13,6 +13,7 @@ OnlyYou 是一個粉色系的伴侶聊天室 Web Service，讓使用者自訂角
 | 合照卡 | 在瀏覽器用自己的照片與目前的角色肖像製作合照卡，可選兩種樣式並下載 PNG。照片在瀏覽器內處理。 |
 | 排程訊息 | 設定或取消伴侶訊息。開著頁面時，到期就送達。關頁期間到期的訊息會在重新開啟後補送。 |
 | 會話資料 | 角色設定、好感度和新對話由後端儲存。開發時可用 SQLite，設定 DynamoDB 後多台 App 可共用會話。排程和升級前的聊天記錄留在原瀏覽器。 |
+| 帳號登入 | 設定 Cognito 後，從原本聊天的瀏覽器登入並選擇連結訪客對話。同一帳號在另一台裝置登入即可接續聊天。 |
 
 ### 本機執行
 
@@ -34,7 +35,7 @@ npm.cmd start
 |---|---|
 | 執行環境 | AWS Academy Learner Lab 的 `us-east-1`，單台 `onlyyou-web` EC2，Amazon Linux 2023 + Node.js 24 |
 | 網路 | 使用預設 VPC 與公開 IPv4。SSH 的 TCP 22 限管理者 IP，網站的 TCP 8000 對公開 IPv4 開放。 |
-| 網站入口 | `http://<EC2 目前的公開 IPv4>:8000/`。使用 EC2 Console 當下顯示的地址。 |
+| 網站入口 | [固定 HTTPS 聊天室](https://orn46aqoajd7by46c56hljcace0lmlfr.lambda-url.us-east-1.on.aws/)。EC2 目前的 HTTP 網址可供既有訪客連結對話。 |
 | 上線驗證 | 從 EC2 外部確認首頁回傳 HTTP 200，`/health` 回傳 `{"status":"ok"}`。 |
 | GitHub 同步 | EC2 使用單一 repo 的唯讀 SSH Deploy Key。systemd 計時器每分鐘檢查 `main`。有新提交時執行檢查、切換版本並重啟服務，健康檢查失敗會嘗試回復前一版。 |
 
@@ -104,7 +105,7 @@ flowchart LR
 |---|---|
 | Bedrock 文字與合照模型 | 聊天可使用 Cloudflare Gemma 4，肖像可使用 Cloudflare FLUX.2。合照由瀏覽器組成。 |
 | CloudFront 與 S3 OAC | CloudFront 未列出。初版由 EC2 提供網頁，S3 本身列為可用。 |
-| Cognito | 清單未列出。本機開發版以隨機測試會話 ID 辨識會話，尚無雲端帳號。 |
+| Cognito | 程式支援 Cognito User Pool。啟用環境與測試方式見部署文件。 |
 | Polly、Transcribe | 清單未列出。初版的語音依瀏覽器支援與權限。 |
 | EventBridge Scheduler | EventBridge 和 Lambda 有列出，Scheduler 的個別權限未驗證。 |
 | 自訂 IAM App／Worker 角色 | 課程限制自訂角色，EC2 使用預建的 LabInstanceProfile。 |

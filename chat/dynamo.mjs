@@ -41,7 +41,10 @@ export function dynamoStore(TableName, client = dynamoClient()) {
       const { Item } = await client.send(new GetItemCommand({ TableName, Key: key(id, kind), ConsistentRead: true }))
       return Item && JSON.parse(Item.payload.S)
     },
-    async commit(id, expected, session, turn) {
+    claim(account, room, expected, session) {
+      return this.commit(room, expected, session, undefined, account)
+    },
+    async commit(id, expected, session, turn, claimFor) {
       const put = {
         TableName, Item: { ...key(id, 'SESSION'), rev: { N: String(session.version) }, payload: { S: JSON.stringify(session) } },
         ConditionExpression: 'attribute_not_exists(pk)'
@@ -52,6 +55,10 @@ export function dynamoStore(TableName, client = dynamoClient()) {
         put.ExpressionAttributeValues = { ':expected': { N: String(expected) } }
       }
       const TransactItems = [{ Put: put }]
+      if (claimFor) TransactItems.push({ Put: {
+        TableName, Item: { ...key(claimFor, 'ROOM'), payload: { S: JSON.stringify(id) } },
+        ConditionExpression: 'attribute_not_exists(pk)'
+      } })
       if (turn) TransactItems.push({ Put: {
         TableName, Item: { ...key(id, 'TURN#' + turn.requestId), payload: { S: JSON.stringify(turn) } },
         ConditionExpression: 'attribute_not_exists(pk)'
