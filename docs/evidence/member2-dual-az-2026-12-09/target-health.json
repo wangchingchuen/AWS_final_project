@@ -1,0 +1,1875 @@
+{
+  "source": "AWS ELBv2 DescribeTargetHealth and EC2 DescribeInstances, us-east-1",
+  "snapshots": {
+    "before": {
+      "targetHealthRequestedAt": "2026-12-09T13:37:27.391+00:00",
+      "targetHealthObservedAt": "2026-12-09T13:37:28.745+00:00",
+      "ec2ObservedAt": "2026-12-09T13:37:30.273+00:00",
+      "loadBalancer": "app/oy-m2-1209133457/ddb406d96233d3f3",
+      "targetGroup": "oy-m2-1209133457/8c2a795a0ab41674",
+      "region": "us-east-1",
+      "awsRequestId": "ad9f7d61-6db5-4350-a027-d8a6bbd64276",
+      "TargetHealthDescriptions": [
+        {
+          "Target": {
+            "Id": "i-075ed76990c1fde1c",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "healthy"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        },
+        {
+          "Target": {
+            "Id": "i-07217d3daba2b41ad",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "healthy"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        }
+      ],
+      "instances": [
+        {
+          "id": "i-07217d3daba2b41ad",
+          "az": "us-east-1a",
+          "state": "running"
+        },
+        {
+          "id": "i-075ed76990c1fde1c",
+          "az": "us-east-1c",
+          "state": "running"
+        }
+      ]
+    },
+    "degraded": {
+      "targetHealthRequestedAt": "2026-12-09T13:37:47.029+00:00",
+      "targetHealthObservedAt": "2026-12-09T13:37:48.273+00:00",
+      "ec2ObservedAt": "2026-12-09T13:37:49.614+00:00",
+      "loadBalancer": "app/oy-m2-1209133457/ddb406d96233d3f3",
+      "targetGroup": "oy-m2-1209133457/8c2a795a0ab41674",
+      "region": "us-east-1",
+      "awsRequestId": "4a69e1c8-894f-4b24-a60a-98a1a8befd76",
+      "TargetHealthDescriptions": [
+        {
+          "Target": {
+            "Id": "i-075ed76990c1fde1c",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "healthy"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        },
+        {
+          "Target": {
+            "Id": "i-07217d3daba2b41ad",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "unused",
+            "Reason": "Target.InvalidState",
+            "Description": "Target is in the stopped state"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        }
+      ],
+      "instances": [
+        {
+          "id": "i-07217d3daba2b41ad",
+          "az": "us-east-1a",
+          "state": "stopped"
+        },
+        {
+          "id": "i-075ed76990c1fde1c",
+          "az": "us-east-1c",
+          "state": "running"
+        }
+      ]
+    },
+    "after": {
+      "targetHealthRequestedAt": "2026-12-09T13:37:47.029+00:00",
+      "targetHealthObservedAt": "2026-12-09T13:37:48.273+00:00",
+      "ec2ObservedAt": "2026-12-09T13:37:49.614+00:00",
+      "loadBalancer": "app/oy-m2-1209133457/ddb406d96233d3f3",
+      "targetGroup": "oy-m2-1209133457/8c2a795a0ab41674",
+      "region": "us-east-1",
+      "awsRequestId": "4a69e1c8-894f-4b24-a60a-98a1a8befd76",
+      "TargetHealthDescriptions": [
+        {
+          "Target": {
+            "Id": "i-075ed76990c1fde1c",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "healthy"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        },
+        {
+          "Target": {
+            "Id": "i-07217d3daba2b41ad",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "unused",
+            "Reason": "Target.InvalidState",
+            "Description": "Target is in the stopped state"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        }
+      ],
+      "instances": [
+        {
+          "id": "i-07217d3daba2b41ad",
+          "az": "us-east-1a",
+          "state": "stopped"
+        },
+        {
+          "id": "i-075ed76990c1fde1c",
+          "az": "us-east-1c",
+          "state": "running"
+        }
+      ]
+    }
+  },
+  "timeline": [
+    {
+      "targetHealthRequestedAt": "2026-12-09T13:36:08.216+00:00",
+      "targetHealthObservedAt": "2026-12-09T13:36:09.343+00:00",
+      "ec2ObservedAt": "2026-12-09T13:36:10.944+00:00",
+      "loadBalancer": "app/oy-m2-1209133457/ddb406d96233d3f3",
+      "targetGroup": "oy-m2-1209133457/8c2a795a0ab41674",
+      "region": "us-east-1",
+      "awsRequestId": "d628ed8a-36c7-44b3-9bcb-bad688f1c4dc",
+      "TargetHealthDescriptions": [
+        {
+          "Target": {
+            "Id": "i-075ed76990c1fde1c",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "initial",
+            "Reason": "Elb.RegistrationInProgress",
+            "Description": "Target registration is in progress"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        },
+        {
+          "Target": {
+            "Id": "i-07217d3daba2b41ad",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "initial",
+            "Reason": "Elb.RegistrationInProgress",
+            "Description": "Target registration is in progress"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        }
+      ],
+      "instances": [
+        {
+          "id": "i-07217d3daba2b41ad",
+          "az": "us-east-1a",
+          "state": "running"
+        },
+        {
+          "id": "i-075ed76990c1fde1c",
+          "az": "us-east-1c",
+          "state": "running"
+        }
+      ]
+    },
+    {
+      "targetHealthRequestedAt": "2026-12-09T13:36:43.352+00:00",
+      "targetHealthObservedAt": "2026-12-09T13:36:44.614+00:00",
+      "ec2ObservedAt": "2026-12-09T13:36:45.800+00:00",
+      "loadBalancer": "app/oy-m2-1209133457/ddb406d96233d3f3",
+      "targetGroup": "oy-m2-1209133457/8c2a795a0ab41674",
+      "region": "us-east-1",
+      "awsRequestId": "427446e6-3544-44f6-82fa-e33114ef3df6",
+      "TargetHealthDescriptions": [
+        {
+          "Target": {
+            "Id": "i-075ed76990c1fde1c",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "initial",
+            "Reason": "Elb.RegistrationInProgress",
+            "Description": "Target registration is in progress"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        },
+        {
+          "Target": {
+            "Id": "i-07217d3daba2b41ad",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "initial",
+            "Reason": "Elb.RegistrationInProgress",
+            "Description": "Target registration is in progress"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        }
+      ],
+      "instances": [
+        {
+          "id": "i-07217d3daba2b41ad",
+          "az": "us-east-1a",
+          "state": "running"
+        },
+        {
+          "id": "i-075ed76990c1fde1c",
+          "az": "us-east-1c",
+          "state": "running"
+        }
+      ]
+    },
+    {
+      "targetHealthRequestedAt": "2026-12-09T13:36:49.805+00:00",
+      "targetHealthObservedAt": "2026-12-09T13:36:51.108+00:00",
+      "ec2ObservedAt": "2026-12-09T13:36:52.362+00:00",
+      "loadBalancer": "app/oy-m2-1209133457/ddb406d96233d3f3",
+      "targetGroup": "oy-m2-1209133457/8c2a795a0ab41674",
+      "region": "us-east-1",
+      "awsRequestId": "680be2e7-0d18-4269-984d-50bb71725d6d",
+      "TargetHealthDescriptions": [
+        {
+          "Target": {
+            "Id": "i-075ed76990c1fde1c",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "initial",
+            "Reason": "Elb.RegistrationInProgress",
+            "Description": "Target registration is in progress"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        },
+        {
+          "Target": {
+            "Id": "i-07217d3daba2b41ad",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "initial",
+            "Reason": "Elb.RegistrationInProgress",
+            "Description": "Target registration is in progress"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        }
+      ],
+      "instances": [
+        {
+          "id": "i-07217d3daba2b41ad",
+          "az": "us-east-1a",
+          "state": "running"
+        },
+        {
+          "id": "i-075ed76990c1fde1c",
+          "az": "us-east-1c",
+          "state": "running"
+        }
+      ]
+    },
+    {
+      "targetHealthRequestedAt": "2026-12-09T13:36:56.368+00:00",
+      "targetHealthObservedAt": "2026-12-09T13:36:57.497+00:00",
+      "ec2ObservedAt": "2026-12-09T13:36:58.705+00:00",
+      "loadBalancer": "app/oy-m2-1209133457/ddb406d96233d3f3",
+      "targetGroup": "oy-m2-1209133457/8c2a795a0ab41674",
+      "region": "us-east-1",
+      "awsRequestId": "fdaf90cd-2bb8-4829-a69c-faae8d7aa649",
+      "TargetHealthDescriptions": [
+        {
+          "Target": {
+            "Id": "i-075ed76990c1fde1c",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "initial",
+            "Reason": "Elb.RegistrationInProgress",
+            "Description": "Target registration is in progress"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        },
+        {
+          "Target": {
+            "Id": "i-07217d3daba2b41ad",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "initial",
+            "Reason": "Elb.RegistrationInProgress",
+            "Description": "Target registration is in progress"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        }
+      ],
+      "instances": [
+        {
+          "id": "i-07217d3daba2b41ad",
+          "az": "us-east-1a",
+          "state": "running"
+        },
+        {
+          "id": "i-075ed76990c1fde1c",
+          "az": "us-east-1c",
+          "state": "running"
+        }
+      ]
+    },
+    {
+      "targetHealthRequestedAt": "2026-12-09T13:37:02.712+00:00",
+      "targetHealthObservedAt": "2026-12-09T13:37:03.886+00:00",
+      "ec2ObservedAt": "2026-12-09T13:37:05.124+00:00",
+      "loadBalancer": "app/oy-m2-1209133457/ddb406d96233d3f3",
+      "targetGroup": "oy-m2-1209133457/8c2a795a0ab41674",
+      "region": "us-east-1",
+      "awsRequestId": "9c58773e-e08b-4f0e-a576-6b00b49aa344",
+      "TargetHealthDescriptions": [
+        {
+          "Target": {
+            "Id": "i-075ed76990c1fde1c",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "healthy"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        },
+        {
+          "Target": {
+            "Id": "i-07217d3daba2b41ad",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "healthy"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        }
+      ],
+      "instances": [
+        {
+          "id": "i-07217d3daba2b41ad",
+          "az": "us-east-1a",
+          "state": "running"
+        },
+        {
+          "id": "i-075ed76990c1fde1c",
+          "az": "us-east-1c",
+          "state": "running"
+        }
+      ]
+    },
+    {
+      "targetHealthRequestedAt": "2026-12-09T13:37:27.391+00:00",
+      "targetHealthObservedAt": "2026-12-09T13:37:28.745+00:00",
+      "ec2ObservedAt": "2026-12-09T13:37:30.273+00:00",
+      "loadBalancer": "app/oy-m2-1209133457/ddb406d96233d3f3",
+      "targetGroup": "oy-m2-1209133457/8c2a795a0ab41674",
+      "region": "us-east-1",
+      "awsRequestId": "ad9f7d61-6db5-4350-a027-d8a6bbd64276",
+      "TargetHealthDescriptions": [
+        {
+          "Target": {
+            "Id": "i-075ed76990c1fde1c",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "healthy"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        },
+        {
+          "Target": {
+            "Id": "i-07217d3daba2b41ad",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "healthy"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        }
+      ],
+      "instances": [
+        {
+          "id": "i-07217d3daba2b41ad",
+          "az": "us-east-1a",
+          "state": "running"
+        },
+        {
+          "id": "i-075ed76990c1fde1c",
+          "az": "us-east-1c",
+          "state": "running"
+        }
+      ]
+    },
+    {
+      "targetHealthRequestedAt": "2026-12-09T13:37:31.983+00:00",
+      "targetHealthObservedAt": "2026-12-09T13:37:33.273+00:00",
+      "ec2ObservedAt": "2026-12-09T13:37:34.602+00:00",
+      "loadBalancer": "app/oy-m2-1209133457/ddb406d96233d3f3",
+      "targetGroup": "oy-m2-1209133457/8c2a795a0ab41674",
+      "region": "us-east-1",
+      "awsRequestId": "9f72e4fa-871b-4a42-94b0-6b6b4aac1055",
+      "TargetHealthDescriptions": [
+        {
+          "Target": {
+            "Id": "i-075ed76990c1fde1c",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "healthy"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        },
+        {
+          "Target": {
+            "Id": "i-07217d3daba2b41ad",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "healthy"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        }
+      ],
+      "instances": [
+        {
+          "id": "i-07217d3daba2b41ad",
+          "az": "us-east-1a",
+          "state": "stopping"
+        },
+        {
+          "id": "i-075ed76990c1fde1c",
+          "az": "us-east-1c",
+          "state": "running"
+        }
+      ]
+    },
+    {
+      "targetHealthRequestedAt": "2026-12-09T13:37:39.052+00:00",
+      "targetHealthObservedAt": "2026-12-09T13:37:40.201+00:00",
+      "ec2ObservedAt": "2026-12-09T13:37:41.572+00:00",
+      "loadBalancer": "app/oy-m2-1209133457/ddb406d96233d3f3",
+      "targetGroup": "oy-m2-1209133457/8c2a795a0ab41674",
+      "region": "us-east-1",
+      "awsRequestId": "812a5535-22f2-479a-8145-964a5652ebb7",
+      "TargetHealthDescriptions": [
+        {
+          "Target": {
+            "Id": "i-075ed76990c1fde1c",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "healthy"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        },
+        {
+          "Target": {
+            "Id": "i-07217d3daba2b41ad",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "healthy"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        }
+      ],
+      "instances": [
+        {
+          "id": "i-07217d3daba2b41ad",
+          "az": "us-east-1a",
+          "state": "stopping"
+        },
+        {
+          "id": "i-075ed76990c1fde1c",
+          "az": "us-east-1c",
+          "state": "running"
+        }
+      ]
+    },
+    {
+      "targetHealthRequestedAt": "2026-12-09T13:37:47.029+00:00",
+      "targetHealthObservedAt": "2026-12-09T13:37:48.273+00:00",
+      "ec2ObservedAt": "2026-12-09T13:37:49.614+00:00",
+      "loadBalancer": "app/oy-m2-1209133457/ddb406d96233d3f3",
+      "targetGroup": "oy-m2-1209133457/8c2a795a0ab41674",
+      "region": "us-east-1",
+      "awsRequestId": "4a69e1c8-894f-4b24-a60a-98a1a8befd76",
+      "TargetHealthDescriptions": [
+        {
+          "Target": {
+            "Id": "i-075ed76990c1fde1c",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "healthy"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        },
+        {
+          "Target": {
+            "Id": "i-07217d3daba2b41ad",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "unused",
+            "Reason": "Target.InvalidState",
+            "Description": "Target is in the stopped state"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        }
+      ],
+      "instances": [
+        {
+          "id": "i-07217d3daba2b41ad",
+          "az": "us-east-1a",
+          "state": "stopped"
+        },
+        {
+          "id": "i-075ed76990c1fde1c",
+          "az": "us-east-1c",
+          "state": "running"
+        }
+      ]
+    },
+    {
+      "targetHealthRequestedAt": "2026-12-09T13:37:54.052+00:00",
+      "targetHealthObservedAt": "2026-12-09T13:37:55.231+00:00",
+      "ec2ObservedAt": "2026-12-09T13:37:56.491+00:00",
+      "loadBalancer": "app/oy-m2-1209133457/ddb406d96233d3f3",
+      "targetGroup": "oy-m2-1209133457/8c2a795a0ab41674",
+      "region": "us-east-1",
+      "awsRequestId": "9e5c5ce2-b720-40ef-a1c0-6044936adf34",
+      "TargetHealthDescriptions": [
+        {
+          "Target": {
+            "Id": "i-075ed76990c1fde1c",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "healthy"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        },
+        {
+          "Target": {
+            "Id": "i-07217d3daba2b41ad",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "unused",
+            "Reason": "Target.InvalidState",
+            "Description": "Target is in the stopped state"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        }
+      ],
+      "instances": [
+        {
+          "id": "i-07217d3daba2b41ad",
+          "az": "us-east-1a",
+          "state": "stopped"
+        },
+        {
+          "id": "i-075ed76990c1fde1c",
+          "az": "us-east-1c",
+          "state": "running"
+        }
+      ]
+    },
+    {
+      "targetHealthRequestedAt": "2026-12-09T13:38:01.105+00:00",
+      "targetHealthObservedAt": "2026-12-09T13:38:02.442+00:00",
+      "ec2ObservedAt": "2026-12-09T13:38:04.054+00:00",
+      "loadBalancer": "app/oy-m2-1209133457/ddb406d96233d3f3",
+      "targetGroup": "oy-m2-1209133457/8c2a795a0ab41674",
+      "region": "us-east-1",
+      "awsRequestId": "c9533f70-ce84-4b16-9045-afaea02dbf05",
+      "TargetHealthDescriptions": [
+        {
+          "Target": {
+            "Id": "i-075ed76990c1fde1c",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "healthy"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        },
+        {
+          "Target": {
+            "Id": "i-07217d3daba2b41ad",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "unused",
+            "Reason": "Target.InvalidState",
+            "Description": "Target is in the stopped state"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        }
+      ],
+      "instances": [
+        {
+          "id": "i-07217d3daba2b41ad",
+          "az": "us-east-1a",
+          "state": "stopped"
+        },
+        {
+          "id": "i-075ed76990c1fde1c",
+          "az": "us-east-1c",
+          "state": "running"
+        }
+      ]
+    },
+    {
+      "targetHealthRequestedAt": "2026-12-09T13:38:08.533+00:00",
+      "targetHealthObservedAt": "2026-12-09T13:38:09.690+00:00",
+      "ec2ObservedAt": "2026-12-09T13:38:11.170+00:00",
+      "loadBalancer": "app/oy-m2-1209133457/ddb406d96233d3f3",
+      "targetGroup": "oy-m2-1209133457/8c2a795a0ab41674",
+      "region": "us-east-1",
+      "awsRequestId": "606380ce-e780-4bc9-bfdb-48ca1897df82",
+      "TargetHealthDescriptions": [
+        {
+          "Target": {
+            "Id": "i-075ed76990c1fde1c",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "healthy"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        },
+        {
+          "Target": {
+            "Id": "i-07217d3daba2b41ad",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "unused",
+            "Reason": "Target.InvalidState",
+            "Description": "Target is in the stopped state"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        }
+      ],
+      "instances": [
+        {
+          "id": "i-07217d3daba2b41ad",
+          "az": "us-east-1a",
+          "state": "stopped"
+        },
+        {
+          "id": "i-075ed76990c1fde1c",
+          "az": "us-east-1c",
+          "state": "running"
+        }
+      ]
+    },
+    {
+      "targetHealthRequestedAt": "2026-12-09T13:38:15.756+00:00",
+      "targetHealthObservedAt": "2026-12-09T13:38:16.977+00:00",
+      "ec2ObservedAt": "2026-12-09T13:38:18.285+00:00",
+      "loadBalancer": "app/oy-m2-1209133457/ddb406d96233d3f3",
+      "targetGroup": "oy-m2-1209133457/8c2a795a0ab41674",
+      "region": "us-east-1",
+      "awsRequestId": "db26c4b6-d3c4-4a48-8d58-f2d330b4ce06",
+      "TargetHealthDescriptions": [
+        {
+          "Target": {
+            "Id": "i-075ed76990c1fde1c",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "healthy"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        },
+        {
+          "Target": {
+            "Id": "i-07217d3daba2b41ad",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "unused",
+            "Reason": "Target.InvalidState",
+            "Description": "Target is in the stopped state"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        }
+      ],
+      "instances": [
+        {
+          "id": "i-07217d3daba2b41ad",
+          "az": "us-east-1a",
+          "state": "stopped"
+        },
+        {
+          "id": "i-075ed76990c1fde1c",
+          "az": "us-east-1c",
+          "state": "running"
+        }
+      ]
+    },
+    {
+      "targetHealthRequestedAt": "2026-12-09T13:38:22.867+00:00",
+      "targetHealthObservedAt": "2026-12-09T13:38:24.075+00:00",
+      "ec2ObservedAt": "2026-12-09T13:38:25.333+00:00",
+      "loadBalancer": "app/oy-m2-1209133457/ddb406d96233d3f3",
+      "targetGroup": "oy-m2-1209133457/8c2a795a0ab41674",
+      "region": "us-east-1",
+      "awsRequestId": "8eea82fe-7bc2-4768-bb90-fb8649c624b2",
+      "TargetHealthDescriptions": [
+        {
+          "Target": {
+            "Id": "i-075ed76990c1fde1c",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "healthy"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        },
+        {
+          "Target": {
+            "Id": "i-07217d3daba2b41ad",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "unused",
+            "Reason": "Target.InvalidState",
+            "Description": "Target is in the stopped state"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        }
+      ],
+      "instances": [
+        {
+          "id": "i-07217d3daba2b41ad",
+          "az": "us-east-1a",
+          "state": "stopped"
+        },
+        {
+          "id": "i-075ed76990c1fde1c",
+          "az": "us-east-1c",
+          "state": "running"
+        }
+      ]
+    },
+    {
+      "targetHealthRequestedAt": "2026-12-09T13:38:29.797+00:00",
+      "targetHealthObservedAt": "2026-12-09T13:38:31.038+00:00",
+      "ec2ObservedAt": "2026-12-09T13:38:32.344+00:00",
+      "loadBalancer": "app/oy-m2-1209133457/ddb406d96233d3f3",
+      "targetGroup": "oy-m2-1209133457/8c2a795a0ab41674",
+      "region": "us-east-1",
+      "awsRequestId": "d033ba4c-e4ce-4e2b-b3fa-9974094316ea",
+      "TargetHealthDescriptions": [
+        {
+          "Target": {
+            "Id": "i-075ed76990c1fde1c",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "healthy"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        },
+        {
+          "Target": {
+            "Id": "i-07217d3daba2b41ad",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "unused",
+            "Reason": "Target.InvalidState",
+            "Description": "Target is in the stopped state"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        }
+      ],
+      "instances": [
+        {
+          "id": "i-07217d3daba2b41ad",
+          "az": "us-east-1a",
+          "state": "stopped"
+        },
+        {
+          "id": "i-075ed76990c1fde1c",
+          "az": "us-east-1c",
+          "state": "running"
+        }
+      ]
+    },
+    {
+      "targetHealthRequestedAt": "2026-12-09T13:38:36.822+00:00",
+      "targetHealthObservedAt": "2026-12-09T13:38:38.014+00:00",
+      "ec2ObservedAt": "2026-12-09T13:38:39.671+00:00",
+      "loadBalancer": "app/oy-m2-1209133457/ddb406d96233d3f3",
+      "targetGroup": "oy-m2-1209133457/8c2a795a0ab41674",
+      "region": "us-east-1",
+      "awsRequestId": "68b3f631-bc0f-45c5-ae46-2510636ca10f",
+      "TargetHealthDescriptions": [
+        {
+          "Target": {
+            "Id": "i-075ed76990c1fde1c",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "healthy"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        },
+        {
+          "Target": {
+            "Id": "i-07217d3daba2b41ad",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "unused",
+            "Reason": "Target.InvalidState",
+            "Description": "Target is in the stopped state"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        }
+      ],
+      "instances": [
+        {
+          "id": "i-07217d3daba2b41ad",
+          "az": "us-east-1a",
+          "state": "stopped"
+        },
+        {
+          "id": "i-075ed76990c1fde1c",
+          "az": "us-east-1c",
+          "state": "running"
+        }
+      ]
+    },
+    {
+      "targetHealthRequestedAt": "2026-12-09T13:38:44.132+00:00",
+      "targetHealthObservedAt": "2026-12-09T13:38:45.403+00:00",
+      "ec2ObservedAt": "2026-12-09T13:38:46.830+00:00",
+      "loadBalancer": "app/oy-m2-1209133457/ddb406d96233d3f3",
+      "targetGroup": "oy-m2-1209133457/8c2a795a0ab41674",
+      "region": "us-east-1",
+      "awsRequestId": "c3cc1aa0-524c-414e-9324-04c781dd513b",
+      "TargetHealthDescriptions": [
+        {
+          "Target": {
+            "Id": "i-075ed76990c1fde1c",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "healthy"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        },
+        {
+          "Target": {
+            "Id": "i-07217d3daba2b41ad",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "unused",
+            "Reason": "Target.InvalidState",
+            "Description": "Target is in the stopped state"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        }
+      ],
+      "instances": [
+        {
+          "id": "i-07217d3daba2b41ad",
+          "az": "us-east-1a",
+          "state": "stopped"
+        },
+        {
+          "id": "i-075ed76990c1fde1c",
+          "az": "us-east-1c",
+          "state": "running"
+        }
+      ]
+    },
+    {
+      "targetHealthRequestedAt": "2026-12-09T13:38:51.518+00:00",
+      "targetHealthObservedAt": "2026-12-09T13:38:52.789+00:00",
+      "ec2ObservedAt": "2026-12-09T13:38:54.173+00:00",
+      "loadBalancer": "app/oy-m2-1209133457/ddb406d96233d3f3",
+      "targetGroup": "oy-m2-1209133457/8c2a795a0ab41674",
+      "region": "us-east-1",
+      "awsRequestId": "66cd0faa-7ced-4eb7-a183-1310dec91c90",
+      "TargetHealthDescriptions": [
+        {
+          "Target": {
+            "Id": "i-075ed76990c1fde1c",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "healthy"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        },
+        {
+          "Target": {
+            "Id": "i-07217d3daba2b41ad",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "unused",
+            "Reason": "Target.InvalidState",
+            "Description": "Target is in the stopped state"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        }
+      ],
+      "instances": [
+        {
+          "id": "i-07217d3daba2b41ad",
+          "az": "us-east-1a",
+          "state": "stopped"
+        },
+        {
+          "id": "i-075ed76990c1fde1c",
+          "az": "us-east-1c",
+          "state": "running"
+        }
+      ]
+    },
+    {
+      "targetHealthRequestedAt": "2026-12-09T13:38:58.691+00:00",
+      "targetHealthObservedAt": "2026-12-09T13:38:59.872+00:00",
+      "ec2ObservedAt": "2026-12-09T13:39:01.220+00:00",
+      "loadBalancer": "app/oy-m2-1209133457/ddb406d96233d3f3",
+      "targetGroup": "oy-m2-1209133457/8c2a795a0ab41674",
+      "region": "us-east-1",
+      "awsRequestId": "85541e55-8765-40fe-8511-11590c91536f",
+      "TargetHealthDescriptions": [
+        {
+          "Target": {
+            "Id": "i-075ed76990c1fde1c",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "healthy"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        },
+        {
+          "Target": {
+            "Id": "i-07217d3daba2b41ad",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "unused",
+            "Reason": "Target.InvalidState",
+            "Description": "Target is in the stopped state"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        }
+      ],
+      "instances": [
+        {
+          "id": "i-07217d3daba2b41ad",
+          "az": "us-east-1a",
+          "state": "stopped"
+        },
+        {
+          "id": "i-075ed76990c1fde1c",
+          "az": "us-east-1c",
+          "state": "running"
+        }
+      ]
+    },
+    {
+      "targetHealthRequestedAt": "2026-12-09T13:39:05.802+00:00",
+      "targetHealthObservedAt": "2026-12-09T13:39:07.075+00:00",
+      "ec2ObservedAt": "2026-12-09T13:39:08.359+00:00",
+      "loadBalancer": "app/oy-m2-1209133457/ddb406d96233d3f3",
+      "targetGroup": "oy-m2-1209133457/8c2a795a0ab41674",
+      "region": "us-east-1",
+      "awsRequestId": "753a0a0b-7b36-483a-ae79-a9051a16a22f",
+      "TargetHealthDescriptions": [
+        {
+          "Target": {
+            "Id": "i-075ed76990c1fde1c",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "healthy"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        },
+        {
+          "Target": {
+            "Id": "i-07217d3daba2b41ad",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "unused",
+            "Reason": "Target.InvalidState",
+            "Description": "Target is in the stopped state"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        }
+      ],
+      "instances": [
+        {
+          "id": "i-07217d3daba2b41ad",
+          "az": "us-east-1a",
+          "state": "stopped"
+        },
+        {
+          "id": "i-075ed76990c1fde1c",
+          "az": "us-east-1c",
+          "state": "running"
+        }
+      ]
+    },
+    {
+      "targetHealthRequestedAt": "2026-12-09T13:39:12.863+00:00",
+      "targetHealthObservedAt": "2026-12-09T13:39:14.158+00:00",
+      "ec2ObservedAt": "2026-12-09T13:39:15.692+00:00",
+      "loadBalancer": "app/oy-m2-1209133457/ddb406d96233d3f3",
+      "targetGroup": "oy-m2-1209133457/8c2a795a0ab41674",
+      "region": "us-east-1",
+      "awsRequestId": "c45ed0e6-b4f5-4e00-b094-bb43556ab283",
+      "TargetHealthDescriptions": [
+        {
+          "Target": {
+            "Id": "i-075ed76990c1fde1c",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "healthy"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        },
+        {
+          "Target": {
+            "Id": "i-07217d3daba2b41ad",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "unused",
+            "Reason": "Target.InvalidState",
+            "Description": "Target is in the stopped state"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        }
+      ],
+      "instances": [
+        {
+          "id": "i-07217d3daba2b41ad",
+          "az": "us-east-1a",
+          "state": "stopped"
+        },
+        {
+          "id": "i-075ed76990c1fde1c",
+          "az": "us-east-1c",
+          "state": "running"
+        }
+      ]
+    },
+    {
+      "targetHealthRequestedAt": "2026-12-09T13:39:20.224+00:00",
+      "targetHealthObservedAt": "2026-12-09T13:39:21.391+00:00",
+      "ec2ObservedAt": "2026-12-09T13:39:22.771+00:00",
+      "loadBalancer": "app/oy-m2-1209133457/ddb406d96233d3f3",
+      "targetGroup": "oy-m2-1209133457/8c2a795a0ab41674",
+      "region": "us-east-1",
+      "awsRequestId": "a26c4961-25c1-4fe9-80e4-8cb418ce4603",
+      "TargetHealthDescriptions": [
+        {
+          "Target": {
+            "Id": "i-075ed76990c1fde1c",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "healthy"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        },
+        {
+          "Target": {
+            "Id": "i-07217d3daba2b41ad",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "unused",
+            "Reason": "Target.InvalidState",
+            "Description": "Target is in the stopped state"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        }
+      ],
+      "instances": [
+        {
+          "id": "i-07217d3daba2b41ad",
+          "az": "us-east-1a",
+          "state": "stopped"
+        },
+        {
+          "id": "i-075ed76990c1fde1c",
+          "az": "us-east-1c",
+          "state": "running"
+        }
+      ]
+    },
+    {
+      "targetHealthRequestedAt": "2026-12-09T13:39:27.320+00:00",
+      "targetHealthObservedAt": "2026-12-09T13:39:29.151+00:00",
+      "ec2ObservedAt": "2026-12-09T13:39:30.403+00:00",
+      "loadBalancer": "app/oy-m2-1209133457/ddb406d96233d3f3",
+      "targetGroup": "oy-m2-1209133457/8c2a795a0ab41674",
+      "region": "us-east-1",
+      "awsRequestId": "2152ec7a-1f29-4ba1-85eb-350ab3fc7336",
+      "TargetHealthDescriptions": [
+        {
+          "Target": {
+            "Id": "i-075ed76990c1fde1c",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "healthy"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        },
+        {
+          "Target": {
+            "Id": "i-07217d3daba2b41ad",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "unused",
+            "Reason": "Target.InvalidState",
+            "Description": "Target is in the stopped state"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        }
+      ],
+      "instances": [
+        {
+          "id": "i-07217d3daba2b41ad",
+          "az": "us-east-1a",
+          "state": "stopped"
+        },
+        {
+          "id": "i-075ed76990c1fde1c",
+          "az": "us-east-1c",
+          "state": "running"
+        }
+      ]
+    },
+    {
+      "targetHealthRequestedAt": "2026-12-09T13:39:34.830+00:00",
+      "targetHealthObservedAt": "2026-12-09T13:39:36.073+00:00",
+      "ec2ObservedAt": "2026-12-09T13:39:37.301+00:00",
+      "loadBalancer": "app/oy-m2-1209133457/ddb406d96233d3f3",
+      "targetGroup": "oy-m2-1209133457/8c2a795a0ab41674",
+      "region": "us-east-1",
+      "awsRequestId": "bf3959ba-81dd-4624-8420-0432e31cea71",
+      "TargetHealthDescriptions": [
+        {
+          "Target": {
+            "Id": "i-075ed76990c1fde1c",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "healthy"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        },
+        {
+          "Target": {
+            "Id": "i-07217d3daba2b41ad",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "unused",
+            "Reason": "Target.InvalidState",
+            "Description": "Target is in the stopped state"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        }
+      ],
+      "instances": [
+        {
+          "id": "i-07217d3daba2b41ad",
+          "az": "us-east-1a",
+          "state": "stopped"
+        },
+        {
+          "id": "i-075ed76990c1fde1c",
+          "az": "us-east-1c",
+          "state": "running"
+        }
+      ]
+    },
+    {
+      "targetHealthRequestedAt": "2026-12-09T13:39:42.118+00:00",
+      "targetHealthObservedAt": "2026-12-09T13:39:43.346+00:00",
+      "ec2ObservedAt": "2026-12-09T13:39:44.784+00:00",
+      "loadBalancer": "app/oy-m2-1209133457/ddb406d96233d3f3",
+      "targetGroup": "oy-m2-1209133457/8c2a795a0ab41674",
+      "region": "us-east-1",
+      "awsRequestId": "8f4c4f60-2273-41a1-91ce-7f5cdd7b0e21",
+      "TargetHealthDescriptions": [
+        {
+          "Target": {
+            "Id": "i-075ed76990c1fde1c",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "healthy"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        },
+        {
+          "Target": {
+            "Id": "i-07217d3daba2b41ad",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "unused",
+            "Reason": "Target.InvalidState",
+            "Description": "Target is in the stopped state"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        }
+      ],
+      "instances": [
+        {
+          "id": "i-07217d3daba2b41ad",
+          "az": "us-east-1a",
+          "state": "stopped"
+        },
+        {
+          "id": "i-075ed76990c1fde1c",
+          "az": "us-east-1c",
+          "state": "running"
+        }
+      ]
+    },
+    {
+      "targetHealthRequestedAt": "2026-12-09T13:39:49.359+00:00",
+      "targetHealthObservedAt": "2026-12-09T13:39:50.616+00:00",
+      "ec2ObservedAt": "2026-12-09T13:39:52.085+00:00",
+      "loadBalancer": "app/oy-m2-1209133457/ddb406d96233d3f3",
+      "targetGroup": "oy-m2-1209133457/8c2a795a0ab41674",
+      "region": "us-east-1",
+      "awsRequestId": "2babafe9-5284-442d-8f1a-0622f7c47eb2",
+      "TargetHealthDescriptions": [
+        {
+          "Target": {
+            "Id": "i-075ed76990c1fde1c",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "healthy"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        },
+        {
+          "Target": {
+            "Id": "i-07217d3daba2b41ad",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "unused",
+            "Reason": "Target.InvalidState",
+            "Description": "Target is in the stopped state"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        }
+      ],
+      "instances": [
+        {
+          "id": "i-07217d3daba2b41ad",
+          "az": "us-east-1a",
+          "state": "stopped"
+        },
+        {
+          "id": "i-075ed76990c1fde1c",
+          "az": "us-east-1c",
+          "state": "running"
+        }
+      ]
+    },
+    {
+      "targetHealthRequestedAt": "2026-12-09T13:39:56.658+00:00",
+      "targetHealthObservedAt": "2026-12-09T13:39:57.983+00:00",
+      "ec2ObservedAt": "2026-12-09T13:39:59.281+00:00",
+      "loadBalancer": "app/oy-m2-1209133457/ddb406d96233d3f3",
+      "targetGroup": "oy-m2-1209133457/8c2a795a0ab41674",
+      "region": "us-east-1",
+      "awsRequestId": "af3a0183-2834-4855-8da9-a4cd8cc3af01",
+      "TargetHealthDescriptions": [
+        {
+          "Target": {
+            "Id": "i-075ed76990c1fde1c",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "healthy"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        },
+        {
+          "Target": {
+            "Id": "i-07217d3daba2b41ad",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "unused",
+            "Reason": "Target.InvalidState",
+            "Description": "Target is in the stopped state"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        }
+      ],
+      "instances": [
+        {
+          "id": "i-07217d3daba2b41ad",
+          "az": "us-east-1a",
+          "state": "stopped"
+        },
+        {
+          "id": "i-075ed76990c1fde1c",
+          "az": "us-east-1c",
+          "state": "running"
+        }
+      ]
+    },
+    {
+      "targetHealthRequestedAt": "2026-12-09T13:40:03.827+00:00",
+      "targetHealthObservedAt": "2026-12-09T13:40:05.017+00:00",
+      "ec2ObservedAt": "2026-12-09T13:40:06.187+00:00",
+      "loadBalancer": "app/oy-m2-1209133457/ddb406d96233d3f3",
+      "targetGroup": "oy-m2-1209133457/8c2a795a0ab41674",
+      "region": "us-east-1",
+      "awsRequestId": "2a54b1fe-47c6-4c98-b409-d5dffd577fc1",
+      "TargetHealthDescriptions": [
+        {
+          "Target": {
+            "Id": "i-075ed76990c1fde1c",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "healthy"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        },
+        {
+          "Target": {
+            "Id": "i-07217d3daba2b41ad",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "unused",
+            "Reason": "Target.InvalidState",
+            "Description": "Target is in the stopped state"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        }
+      ],
+      "instances": [
+        {
+          "id": "i-07217d3daba2b41ad",
+          "az": "us-east-1a",
+          "state": "stopped"
+        },
+        {
+          "id": "i-075ed76990c1fde1c",
+          "az": "us-east-1c",
+          "state": "running"
+        }
+      ]
+    },
+    {
+      "targetHealthRequestedAt": "2026-12-09T13:40:10.794+00:00",
+      "targetHealthObservedAt": "2026-12-09T13:40:11.996+00:00",
+      "ec2ObservedAt": "2026-12-09T13:40:13.247+00:00",
+      "loadBalancer": "app/oy-m2-1209133457/ddb406d96233d3f3",
+      "targetGroup": "oy-m2-1209133457/8c2a795a0ab41674",
+      "region": "us-east-1",
+      "awsRequestId": "1e87f6e3-8675-44a2-a0ab-bc26629c935f",
+      "TargetHealthDescriptions": [
+        {
+          "Target": {
+            "Id": "i-075ed76990c1fde1c",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "healthy"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        },
+        {
+          "Target": {
+            "Id": "i-07217d3daba2b41ad",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "unused",
+            "Reason": "Target.InvalidState",
+            "Description": "Target is in the stopped state"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        }
+      ],
+      "instances": [
+        {
+          "id": "i-07217d3daba2b41ad",
+          "az": "us-east-1a",
+          "state": "stopped"
+        },
+        {
+          "id": "i-075ed76990c1fde1c",
+          "az": "us-east-1c",
+          "state": "running"
+        }
+      ]
+    },
+    {
+      "targetHealthRequestedAt": "2026-12-09T13:40:17.903+00:00",
+      "targetHealthObservedAt": "2026-12-09T13:40:19.021+00:00",
+      "ec2ObservedAt": "2026-12-09T13:40:20.321+00:00",
+      "loadBalancer": "app/oy-m2-1209133457/ddb406d96233d3f3",
+      "targetGroup": "oy-m2-1209133457/8c2a795a0ab41674",
+      "region": "us-east-1",
+      "awsRequestId": "e173133a-43e7-4d82-8ef3-fe0eb07b37ac",
+      "TargetHealthDescriptions": [
+        {
+          "Target": {
+            "Id": "i-075ed76990c1fde1c",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "healthy"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        },
+        {
+          "Target": {
+            "Id": "i-07217d3daba2b41ad",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "unused",
+            "Reason": "Target.InvalidState",
+            "Description": "Target is in the stopped state"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        }
+      ],
+      "instances": [
+        {
+          "id": "i-07217d3daba2b41ad",
+          "az": "us-east-1a",
+          "state": "stopped"
+        },
+        {
+          "id": "i-075ed76990c1fde1c",
+          "az": "us-east-1c",
+          "state": "running"
+        }
+      ]
+    },
+    {
+      "targetHealthRequestedAt": "2026-12-09T13:40:24.692+00:00",
+      "targetHealthObservedAt": "2026-12-09T13:40:25.824+00:00",
+      "ec2ObservedAt": "2026-12-09T13:40:27.126+00:00",
+      "loadBalancer": "app/oy-m2-1209133457/ddb406d96233d3f3",
+      "targetGroup": "oy-m2-1209133457/8c2a795a0ab41674",
+      "region": "us-east-1",
+      "awsRequestId": "5880d83e-0756-4b85-ad3c-09794717e67b",
+      "TargetHealthDescriptions": [
+        {
+          "Target": {
+            "Id": "i-075ed76990c1fde1c",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "healthy"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        },
+        {
+          "Target": {
+            "Id": "i-07217d3daba2b41ad",
+            "Port": 8000
+          },
+          "HealthCheckPort": "8000",
+          "TargetHealth": {
+            "State": "unused",
+            "Reason": "Target.InvalidState",
+            "Description": "Target is in the stopped state"
+          },
+          "AdministrativeOverride": {
+            "State": "no_override",
+            "Reason": "AdministrativeOverride.NoOverride",
+            "Description": "No override is currently active on target"
+          }
+        }
+      ],
+      "instances": [
+        {
+          "id": "i-07217d3daba2b41ad",
+          "az": "us-east-1a",
+          "state": "stopped"
+        },
+        {
+          "id": "i-075ed76990c1fde1c",
+          "az": "us-east-1c",
+          "state": "running"
+        }
+      ]
+    }
+  ]
+}
