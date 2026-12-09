@@ -1,0 +1,102 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: OnlyYou expiring conversation shares
+Resources:
+  Shares:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: OnlyYouTurnShares
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: pk, AttributeType: S}
+        - {AttributeName: sk, AttributeType: S}
+      KeySchema:
+        - {AttributeName: pk, KeyType: HASH}
+        - {AttributeName: sk, KeyType: RANGE}
+      TimeToLiveSpecification: {AttributeName: ttl, Enabled: true}
+  Reader:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: onlyyou-turn-share-reader
+      Runtime: python3.13
+      Handler: index.handler
+      Timeout: 10
+      Role: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/LabRole'
+      Environment:
+        Variables: {TABLE: !Ref Shares}
+      Code:
+        ZipFile: |
+          import hashlib, html, os, re, time
+          import boto3
+          db = boto3.client('dynamodb')
+
+          def page(status, content):
+              headers = {'Content-Type': 'text/html; charset=utf-8',
+                         'Cache-Control': 'private, no-store, max-age=0',
+                         'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow, noarchive',
+                         'X-Content-Type-Options': 'nosniff',
+                         'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"}
+              style = """*{box-sizing:border-box}body{margin:0;color:#352336;background:#fcf7fa;font:1rem/1.65 system-ui,sans-serif}
+              main{width:min(100%,40rem);margin:auto;padding:clamp(1rem,6vw,3rem)}
+              header{color:#92375e;font: bold 1.5rem Georgia,serif}h1{font-size:1.45rem;margin:2rem 0 1rem}
+              article{border:1px solid #ecd7e2;background:white;border-radius:1rem;padding:1.25rem;margin:.8rem 0}
+              h2{font-size:.9rem;color:#8d3d64;margin:0}p{white-space:pre-wrap;overflow-wrap:anywhere;margin:.45rem 0 0}"""
+              body = ('<!doctype html><html lang="zh-Hant"><meta charset="utf-8">'
+                      '<meta name="viewport" content="width=device-width, initial-scale=1">'
+                      '<title>OnlyYou · 限時對話</title><style>' + style + '</style>'
+                      '<main><header>♡ OnlyYou.</header>' + content + '</main></html>')
+              return {'statusCode': status, 'headers': headers, 'body': body}
+
+          def handler(event, context):
+              token = (event.get('pathParameters') or {}).get('token', '')
+              missing = '<h1>分享連結已失效</h1>'
+              if not re.fullmatch(r'[A-Za-z0-9_-]{43}', token):
+                  return page(404, missing)
+              digest = hashlib.sha256(token.encode('ascii')).hexdigest()
+              try:
+                  row = db.get_item(TableName=os.environ['TABLE'], ConsistentRead=True,
+                                    Key={'pk': {'S': 'LINK#' + digest}, 'sk': {'S': 'PUBLIC'}}).get('Item')
+                  if not row or int(row['expiresAt']['N']) <= time.time_ns() // 1000000:
+                      return page(404, missing)
+                  return page(200, '<h1>分享的一輪對話</h1><article><h2>提問</h2><p>' +
+                              html.escape(row['prompt']['S']) + '</p></article><article><h2>回覆</h2><p>' +
+                              html.escape(row['reply']['S']) + '</p></article>')
+              except Exception:
+                  return page(503, '<h1>暫時無法讀取，請稍後再試</h1>')
+  Api:
+    Type: AWS::ApiGateway::RestApi
+    Properties:
+      Name: onlyyou-turn-shares
+      EndpointConfiguration: {Types: [REGIONAL]}
+  SharePath:
+    Type: AWS::ApiGateway::Resource
+    Properties: {RestApiId: !Ref Api, ParentId: !GetAtt Api.RootResourceId, PathPart: s}
+  TokenPath:
+    Type: AWS::ApiGateway::Resource
+    Properties: {RestApiId: !Ref Api, ParentId: !Ref SharePath, PathPart: '{token}'}
+  Read:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref Api
+      ResourceId: !Ref TokenPath
+      HttpMethod: GET
+      AuthorizationType: NONE
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub 'arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${Reader.Arn}/invocations'
+  PermitRead:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Reader
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/live/GET/s/*'
+  Live:
+    Type: AWS::ApiGateway::Deployment
+    DependsOn: Read
+    Properties: {RestApiId: !Ref Api, StageName: live}
+Outputs:
+  ShareBaseUrl:
+    Value: !Sub 'https://${Api}.execute-api.${AWS::Region}.${AWS::URLSuffix}/live/s/'
+  ShareTable:
+    Value: !Ref Shares

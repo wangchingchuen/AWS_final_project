@@ -3,6 +3,8 @@
   messages: [{ text: '你來啦。今天中大的風又好大，有沒有把外套穿好？' }, { text: '如果今天過得不太順利，就在這裡休息一下吧。我在。' }],
   affinity: 12, jobs: []
 }
+import { sharingControls } from './shares.js'
+
 let saved
 try { saved = JSON.parse(localStorage.getItem('onlyyou-v1')) } catch {}
 const accountResponse = await fetch('/api/account/status', {
@@ -28,6 +30,8 @@ const $ = selector => document.querySelector(selector)
 const status = $('#status')
 const message = $('#message')
 const list = $('#messages')
+const canShare = Boolean(account.sub && account.turnSharing)
+const sharing = sharingControls(request)
 
 function makeId() {
   if (globalThis.crypto.randomUUID) return crypto.randomUUID()
@@ -135,6 +139,15 @@ function render() {
     bubble.className = 'bubble'
     bubble.textContent = item.text
     row.append(bubble)
+    if (canShare && !item.mine && item.requestId) {
+      const share = document.createElement('button')
+      share.type = 'button'
+      share.className = 'share-turn'
+      share.textContent = '分享'
+      share.setAttribute('aria-label', '分享這一輪對話')
+      share.addEventListener('click', () => sharing.preview(item.requestId))
+      row.append(share)
+    }
     return row
   }))
   $('.chat-body').scrollTop = $('.chat-body').scrollHeight
@@ -151,7 +164,9 @@ function appendScheduledMessage(text) {
 
 }
 
-$('#space-nav').hidden = !account.weeklyReport
+$('#space-nav').hidden = !account.weeklyReport && !canShare
+$('.weekly-card').hidden = !account.weeklyReport
+$('#shared-turns').hidden = !canShare
 const weeklyAction = $('#weekly-action')
 let weeklyRequest = 0
 async function showWeekly() {
@@ -216,7 +231,10 @@ document.querySelectorAll('[data-open]').forEach(button => button.addEventListen
     }
   }
   dialog.showModal()
-  if (dialog.id === 'space') showWeekly()
+  if (dialog.id === 'space') {
+    if (account.weeklyReport) showWeekly()
+    if (canShare) sharing.refresh()
+  }
 }))
 document.querySelectorAll('[data-close]').forEach(button => button.addEventListener('click', () => button.closest('dialog').close()))
 const accountButton = $('#account-button')

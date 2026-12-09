@@ -45,6 +45,25 @@
       <ol id="weekly-chart" aria-label="近七天每日聊天輪數" hidden></ol>
       <button type="button" class="quiet" id="weekly-action" hidden></button>
     </section>
+    <section id="shared-turns" hidden>
+      <h3>分享中的對話</h3>
+      <p id="share-list-status" role="status"></p><ul id="share-list"></ul>
+    </section>
+  </dialog>
+  <dialog id="share-dialog" aria-labelledby="share-title">
+    <header><h2 id="share-title">限時分享這段對話</h2><button type="button" data-close aria-label="關閉">×</button></header>
+    <div id="share-preview" hidden>
+      <h3>提問</h3><p id="share-prompt"></p>
+      <h3>回覆</h3><p id="share-reply"></p>
+    </div>
+    <p id="share-expiry"></p>
+    <label id="share-address" hidden>分享連結<input id="share-url" type="url" readonly></label>
+    <div class="share-actions">
+      <button type="button" class="primary" id="share-create" hidden>建立 24 小時連結</button>
+      <button type="button" class="primary" id="share-copy" hidden>複製連結</button>
+      <button type="button" class="quiet" id="share-revoke" hidden>撤銷連結</button>
+    </div>
+    <output id="share-status" role="status"></output>
   </dialog>
   <dialog id="account-dialog"><form id="login-form" method="post">
     <header><h2>帳號登入</h2><button type="button" data-close aria-label="關閉">×</button></header>

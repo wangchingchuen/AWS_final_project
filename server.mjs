@@ -10,6 +10,7 @@ import { roomStore } from './chat/accounts.mjs'
 const files = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
+  ['/shares.js', ['shares.js', 'text/javascript; charset=utf-8']],
   ['/style.css', ['style.css', 'text/css; charset=utf-8']],
   ['/partner.jpg', ['partner.jpg', 'image/jpeg']]
 ])
@@ -32,7 +33,7 @@ async function readBody(request) {
   throw new ChatError(400, '請提供 JSON 物件。')
 }
 
-async function api(request, path, { store: database, delay, portraits, generateReply, auth, weekly }, response) {
+async function api(request, path, { store: database, delay, portraits, generateReply, auth, weekly, shares }, response) {
   const header = request.headers['x-session-id']
   const method = request.method
   if (path === '/api/portraits/status' && method === 'GET') return { enabled: Boolean(portraits) }
@@ -47,7 +48,7 @@ async function api(request, path, { store: database, delay, portraits, generateR
     }
     const room = identity && await database.read(identity.account, 'ROOM')
     return { enabled: true, origin: auth.origin, sub: identity?.sub ?? null,
-      weeklyReport: Boolean(weekly), adoptedGuest: Boolean(room && room === header) }
+      weeklyReport: Boolean(weekly), turnSharing: Boolean(shares), adoptedGuest: Boolean(room && room === header) }
   }
   const identity = await auth?.identity(request)
   const viewer = request.headers['x-onlyyou-viewer']
@@ -58,6 +59,23 @@ async function api(request, path, { store: database, delay, portraits, generateR
   const accountRoom = identity && await database.read(identity.account, 'ROOM')
   if (identity && !accountRoom) throw new ChatError(409, '請先連結聊天室。')
   const store = roomStore(database, identity?.account)
+  if (path === '/api/shares' || path.startsWith('/api/shares/')) {
+    if (!identity) throw new ChatError(401, '請先登入分享對話。')
+    if (!shares) throw new ChatError(503, '分享功能尚未啟用。')
+    if (method === 'GET' && path === '/api/shares') return { links: await shares.list(identity.account) }
+    if (method === 'POST' && path === '/api/shares/revoke') {
+      const body = await readBody(request)
+      await shares.revoke(identity.account, identifier(body.requestId), body.linkId)
+      return { revoked: true }
+    }
+    const preview = method === 'GET' && path.startsWith('/api/shares/preview/')
+    if (!preview && !(method === 'POST' && path === '/api/shares')) throw new ChatError(404, '找不到頁面。')
+    const id = identifier(preview ? path.slice('/api/shares/preview/'.length) : (await readBody(request)).requestId)
+    const turn = await store.read(accountRoom, 'TURN#' + id)
+    if (!turn) throw new ChatError(404, '找不到這一輪對話。')
+    if (preview) return { text: turn.text, reply: turn.reply, link: await shares.current(identity.account, id) }
+    return { link: await shares.create(identity.account, id, turn) }
+  }
   if (path === '/api/reports/weekly' && method === 'POST') {
     if (!identity) throw new ChatError(401, '請先登入查看週報。')
     if (!weekly) throw new ChatError(503, '週報尚未啟用。')
@@ -97,7 +115,7 @@ async function api(request, path, { store: database, delay, portraits, generateR
   throw new ChatError(404, '找不到頁面。')
 }
 
-export async function createApp(env = process.env, { portraits, fetchModel, auth, weekly } = {}) {
+export async function createApp(env = process.env, { portraits, fetchModel, auth, weekly, shares } = {}) {
   if (env.DYNAMODB_ENDPOINT && !env.DYNAMODB_TABLE) throw Error('請設定 DYNAMODB_TABLE。')
   const delay = Number(env.MOCK_CHAT_DELAY_MS ?? 2000)
   if (!Number.isFinite(delay) || delay < 0) throw Error('MOCK_CHAT_DELAY_MS 必須為非負數。')
@@ -118,13 +136,19 @@ export async function createApp(env = process.env, { portraits, fetchModel, auth
     if (!env.DYNAMODB_TABLE) throw Error('週報需要設定 DYNAMODB_TABLE。')
     weekly = (await import('./chat/weekly.mjs')).weeklyReports(env.ONLYYOU_WEEKLY_BUCKET, store)
   }
-  const services = { store, delay, portraits, generateReply, auth: auth ?? await cognitoAuth(env), weekly }
+  if (!shares && (env.ONLYYOU_SHARE_TABLE || env.ONLYYOU_SHARE_URL)) {
+    if (!env.ONLYYOU_SHARE_TABLE || !env.ONLYYOU_SHARE_URL) throw Error('請完整設定分享資料表與網址。')
+    const { dynamoClient } = await import('./chat/dynamo.mjs')
+    const { turnShares } = await import('./chat/shares.mjs')
+    shares = turnShares(dynamoClient(env), env.ONLYYOU_SHARE_TABLE, env.ONLYYOU_SHARE_URL)
+  }
+  const services = { store, delay, portraits, generateReply, auth: auth ?? await cognitoAuth(env), weekly, shares }
   const server = createServer((request, response) => serve(request, response, services).catch(error => {
     if (!(error instanceof ChatError)) console.error('chat storage:', error.name)
     send(response, error instanceof ChatError ? error.status : 503,
       { error: error instanceof ChatError ? error.message : '無法讀寫會話，請稍後重試。' })
   }))
-  server.once('close', () => { store.close(); portraits?.close?.(); credentials?.close?.(); weekly?.close?.() })
+  server.once('close', () => { store.close(); portraits?.close?.(); credentials?.close?.(); weekly?.close?.(); shares?.close?.() })
   return server
 }
 

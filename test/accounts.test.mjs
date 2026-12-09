@@ -33,7 +33,8 @@ test('登入回呼、同帳號跨裝置、保留訪客紀錄與帳號隔離', as
     return Response.json({ access_token: token(options.body.get('code')) })
   } })
   const server = await createApp({ ONLYYOU_DB_PATH: ':memory:', MOCK_CHAT_DELAY_MS: '0' }, {
-    auth, weekly: { get: async (account, room) => ({ room }) }
+    auth, weekly: { get: async (account, room) => ({ room }) },
+    shares: { current: async () => null, create: async (owner, id, turn) => ({ owner, id, text: turn.text }) }
   })
   const socketPath = testSocketPath()
   server.listen(socketPath)
@@ -90,6 +91,13 @@ test('登入回呼、同帳號跨裝置、保留訪客紀錄與帳號隔離', as
   assert.equal((await call('POST', '/api/chat', guest, { message: '禁止寫入' })).status, 403)
   assert.equal((await login(bob, guestId)).headers.location, '/?login=claimed')
   const other = device(bob, await login(bob))
+  assert.equal((await call('GET', '/api/shares', guest)).status, 401)
+  assert.deepEqual((await call('GET', '/api/shares/preview/' + first, desktop)).body,
+    { text: old.text, reply: old.reply, link: null })
+  assert.equal((await call('GET', '/api/shares/preview/' + first, other)).status, 404)
+  assert.equal((await call('POST', '/api/shares', other, { requestId: first })).status, 404)
+  const share = await call('POST', '/api/shares', desktop, { requestId: first, text: '自訂文字' })
+  assert.deepEqual(share.body.link, { owner: 'ACCOUNT#' + pool + '#' + alice, id: first, text: old.text })
   assert.equal((await call('POST', '/api/reports/weekly', guest, {})).status, 401)
   const ownWeekly = await call('POST', '/api/reports/weekly', desktop, {})
   assert.equal(ownWeekly.body.room, guestId)

@@ -20,3 +20,12 @@ dialog{width:min(440px,calc(100% - 28px));max-height:90dvh;border:1px solid var(
 .weekly-bar{width:min(28px,72%);background:var(--pink);border-radius:5px 5px 0 0}
 #weekly-chart time{font-size:11px;color:var(--muted);white-space:nowrap}
 #weekly-action{margin-top:16px}
+.share-turn{align-self:end;flex:none;min-height:32px;padding:3px 6px;color:#8b4161;font-size:.8rem;text-decoration:underline;text-underline-offset:3px}
+#share-preview p{white-space:pre-wrap;overflow-wrap:anywhere;margin:.25rem 0 1rem;color:inherit}
+#share-preview h3{font-size:.9rem;color:#884263;margin:.8rem 0 0}
+.share-actions{display:flex;flex-wrap:wrap;gap:.6rem;margin:1rem 0 .4rem}
+#share-address input{width:100%}
+#shared-turns{margin-top:1.5rem}
+#share-list{list-style:none;padding:0;display:grid;gap:.5rem}
+#share-list button{max-width:100%;text-align:start;overflow-wrap:anywhere}
+#share-dialog [hidden],#space [hidden]{display:none!important}
