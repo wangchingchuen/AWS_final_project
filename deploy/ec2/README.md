@@ -1,8 +1,86 @@
-﻿# OnlyYou EC2 部署
+﻿# OnlyYou 正式環境部署與操作
 
-目標是沿用帳號裡現有的 EC2。以下以 Amazon Linux 2023、GitHub 的 main 分支及 TCP 8000 為例。若已有反向代理，可用既有的 HTTPS 入口轉送到 8000。直接用 HTTP 測試時，在 EC2 Security Group 將 8000 限制為你和組員的公開 IP，並先用測試訊息。部分瀏覽器的語音輸入需要 HTTPS。
+正式站位於 AWS Academy Learner Lab 的 `us-east-1`。組員共用 [固定 HTTPS 網址](https://orn46aqoajd7by46c56hljcace0lmlfr.lambda-url.us-east-1.on.aws/)。舊 `onlyyou-web` 在原本的 VPC，負責驗收、發布包上傳及正式入口回退。
 
-## 一次性的 GitHub 授權
+## 正式環境架構
+
+```mermaid
+flowchart LR
+  User[瀏覽器] -->|HTTPS| Proxy[Lambda Function URL]
+  subgraph VPC[onlyyou-vpc 10.0.0.0/16]
+    Proxy -->|HTTP 80| ALB[內部 onlyyou-alb]
+    ALB -->|HTTP 8000| A[私有 App EC2 us-east-1a]
+    ALB -->|HTTP 8000| C[私有 App EC2 us-east-1c]
+  end
+  A & C -->|Gateway Endpoints| Data[DynamoDB 與私有 S3]
+  A & C -->|各 AZ 的 NAT| AI[Cloudflare Workers AI]
+  User -->|登入| Cognito[Cognito]
+  GitHub[GitHub main] --> Old[舊 onlyyou-web 驗收與打包]
+  Old --> Releases[私有 S3 發布包]
+  Releases -->|指定 Git SHA| A & C
+```
+
+| 資源 | 正式設定 |
+|---|---|
+| VPC 與公有子網 | `onlyyou-vpc` 使用 `10.0.0.0/16`，涵蓋 `us-east-1a`、`us-east-1c`。兩個公有子網共用 `onlyyou-rtb-public`，預設路由指向 `onlyyou-igw`。 |
+| 私有子網與出站 | `onlyyou-subnet-private1-us-east-1a`（`10.0.128.0/20`）與 `onlyyou-subnet-private2-us-east-1c`（`10.0.144.0/20`）各有一張私有路由表。預設路由分別指向同 AZ 的 `onlyyou-nat-a`、`onlyyou-nat-c`。S3 和 DynamoDB Gateway Endpoints 都綁定這兩張私有路由表。 |
+| Lambda 與 ALB | `onlyyou-https` Lambda 接在兩個私有子網，使用 `onlyyou-ingress-sg`。內部 `onlyyou-alb` 使用兩個公有子網，HTTP 80 listener 轉送至 `onlyyou-app-tg`。 |
+| Target Group 與安全群組 | Target Group 為 Instance 型、HTTP 8000，健康檢查用 `/health`。`onlyyou-alb-sg` 的 TCP 80 接受 Lambda 入口與 Locust 測試機的安全群組。`onlyyou-app-sg` 的 TCP 8000 只接受 ALB 安全群組。App 沒有公開 IPv4，管理使用 Session Manager。 |
+| EC2 與 ASG | `onlyyou-app-asg` 使用 `onlyyou-app-lt` 的指定版本。主機為 Amazon Linux 2023、`t3.micro`、Node.js 24，使用 `LabInstanceProfile`。Min 2／Desired 2／Max 3，啟用 ELB 健康檢查，啟動寬限 600 秒。 |
+| 擴展與連線 | `onlyyou-alb-request-scaling` 依 `ALBRequestCountPerTarget` 追蹤目標 300，暖機 300 秒，允許縮容。ALB idle timeout 為 60 秒，Node.js keep-alive 為 70 秒。 |
+
+## 正式 App 啟動與設定
+
+Launch Template 的 User data 從私有發布桶下載 `releases/onlyyou-<Git SHA>.tar.gz` 及指定的正式設定物件。程式解壓到 `/opt/onlyyou`，以 lockfile 執行 `npm ci --omit=dev --ignore-scripts --no-audit --no-fund`。設定檔放在 `/etc/onlyyou/production.env`，權限為 `600`。系統層的 `onlyyou.service` 讀取該檔，以 `ec2-user` 執行 `node server.mjs`，監聽 `0.0.0.0:8000`。
+
+| 設定 | 用途 |
+|---|---|
+| `AWS_REGION=us-east-1`、`DYNAMODB_TABLE=OnlyYouChat` | 兩個 AZ 共用會話、角色設定與已確認的聊天紀錄。 |
+| `ONLYYOU_CLOUDFLARE_PARAMETER=/onlyyou/cloudflare-workers-ai` | EC2 透過執行角色讀取 Parameter Store 的 Cloudflare 憑證，供 Gemma 聊天與角色肖像使用。 |
+| `COGNITO_USER_POOL_ID`、`COGNITO_CLIENT_ID`、`COGNITO_DOMAIN`、`ONLYYOU_PUBLIC_ORIGIN` | 沿用 Cognito 帳號與原有固定 HTTPS 回呼網址。 |
+| `ONLYYOU_PORTRAIT_BUCKET` | 既有的私有肖像儲存桶。 |
+| `ONLYYOU_WEEKLY_BUCKET`、`ONLYYOU_SHARE_TABLE`、`ONLYYOU_SHARE_URL` | 週報及對話分享資源。分享的資料表與網址須成對配置。 |
+
+同一批 App 應使用同一個 Git SHA 和設定物件。Cloudflare Token 留在 Parameter Store，GitHub 唯讀 Deploy Key 留在舊站。舊站和正式站共用部分後端資源，測試刪除或資料結構變更時使用獨立測試表與儲存位置。
+
+## 正式換版與驗收
+
+1. 在舊 `onlyyou-web` 驗收 GitHub `main`，再確認[發布計時器](#雙-az-發布流程)已將對應 SHA 上傳至私有 S3。記下目前正式 ASG 的 Launch Template 版本、發布包和設定物件，供回退使用。
+2. 從目前使用的 Launch Template 版本建立新版。若只更新程式，在 User data 修改 `revision`，保留 `config_key`、`LabInstanceProfile` 與 `onlyyou-app-sg`。到 ASG 的 **Details** 指定新版號。
+3. Learner Lab 的政策已拒絕 `StartInstanceRefresh`。暫時設 Min 3／Desired 3／Max 3，讓 ASG 先開一台新版。它通過 ALB 健康檢查後，再逐台替換舊機。每次終止前核對 Instance ID 與版本，等替代主機健康後才動下一台。
+4. 三台均升版、兩個 AZ 都有健康主機後，恢復 Min 2／Desired 2／Max 3。確認每個 AZ 各一台新版，Target Group 顯示兩台 `Healthy`。
+5. 用正式 HTTPS 驗證 `/health` 和 `/api/chat/status`。用測試帳號登入、開啟既有聊天室、核對歷史對話，再送一輪訊息並重新整理確認可讀回。涉及肖像、週報或分享時，一起驗收受影響的功能。
+
+在 **CloudShell** 核對 ASG 的版本與健康：
+
+```bash
+aws autoscaling describe-auto-scaling-groups \
+  --auto-scaling-group-names onlyyou-app-asg --region us-east-1 \
+  --query 'AutoScalingGroups[0].Instances[].{ID:InstanceId,Version:LaunchTemplate.Version,AZ:AvailabilityZone,State:LifecycleState,Health:HealthStatus}' \
+  --output table
+```
+
+在**私有 App 的 Session Manager 終端機**查開機和服務日誌：
+
+```bash
+sudo systemctl status onlyyou.service --no-pager
+sudo journalctl -u onlyyou.service -n 50 --no-pager
+sudo tail -n 60 /var/log/cloud-init-output.log
+curl -fsS -i http://127.0.0.1:8000/health
+curl -fsS http://127.0.0.1:8000/api/chat/status
+```
+
+## 正式回退與排查
+
+- **新版 App 未通過驗收**：暫停替換剩餘健康主機。將 ASG 指回前一版 Launch Template，確認上一版 S3 發布包和設定仍可讀取，再逐台替換。用 ALB 健康檢查與實際登入、聊天確認恢復。
+- **正式網址回傳 502／503**：檢查 Lambda 的 VPC 和上游設定、Target Group、ASG Activity 與 App 日誌。可用 CloudWatch 的 `HTTPCode_ELB_502_Count` 確認是否由 ALB 產生。若需要先恢復服務，依[正式 HTTPS 入口](#正式-https-入口)還原先前備份並切回舊 EC2。
+- **Lab 重開**：確認正式 ASG 已恢復至兩台健康主機，再查固定 HTTPS。舊 `onlyyou-web` 供驗收、發布或回退時使用。Lab 結束後，保留的 NAT Gateway 和 ALB 仍會計費。
+
+## 舊站的 GitHub 同步
+
+下面的使用者層 systemd 指令用於舊 `onlyyou-web`。正式 ASG 的 App 服務由 Launch Template 建立。
+
+### 一次性的 GitHub 授權
 
 在 EC2 上用日後執行服務的普通使用者操作。若已有同名金鑰，沿用它的公開金鑰。
 
@@ -16,7 +94,7 @@ cat "$HOME/.ssh/onlyyou_github.pub"
 
 在 GitHub 專案的 **Settings → Deploy keys → Add deploy key** 貼上公開金鑰，保留預設的唯讀權限。私鑰留在 EC2。先把 [GitHub 官方 Ed25519 host key](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints) 的 `github.com ssh-ed25519 ...` 整行加到 `~/.ssh/known_hosts`。
 
-## 接上現有 EC2
+### 接上舊 EC2
 
 先將這次提交合併並推送至 GitHub 的 main。若 EC2 當前已有 OnlyYou 服務佔用 8000，應先辨識既有服務，安排一次切換再執行首次啟動，避免同時搶用埠。
 
@@ -42,7 +120,7 @@ curl -fsS http://127.0.0.1:8000/health
 
 如果是公開測試入口，在本機開啟 `http://EC2的公開DNS或IP:8000/`。Learner Lab 的 EC2 停機時同步也會暫停。開機後服務會恢復，計時器會在下一分鐘檢查更新。Lab 重新啟動後請查看目前的公共 DNS 或 IP。
 
-## 每分鐘更新與驗證
+### 每分鐘更新與驗證
 
 有 npm 鎖定檔的版本會在各自的發布目錄執行 `npm ci`。更新既有主機時，請同步安裝新版 `update.sh` 和 `onlyyou-update.service`，再執行 `systemctl --user daemon-reload`。
 
