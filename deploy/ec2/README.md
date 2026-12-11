@@ -92,3 +92,32 @@ OnlyYou 的固定 HTTPS 網址由 `onlyyou-https` Lambda Function URL 提供。�
 在 `us-east-1` 部署 [週報 CloudFormation 範本](../weekly/analytics.yaml)，將輸出的 `WeeklyBucketName` 設為 EC2 服務的 `ONLYYOU_WEEKLY_BUCKET`。週報使用既有 Cognito 與 DynamoDB 設定，以及 EC2 執行角色。該角色需要查詢聊天室的 `TURN#` 收據、讀寫週報桶、讀取 Glue 表及執行 `onlyyou-weekly` 工作群組的 Athena 查詢。
 
 登入後開啟「我的空間」。七天依台北日期計算至今天，每筆已確認的對話收據算一輪。後端依登入身分找出聊天室，再分頁讀取其收據。傳入 S3 的每行資料只有一個日期，Athena 透過 Glue 投影分割區依日計數。前端取得七天的計數與總數。重開相同日期及會話版本會沿用私有快取，新對話或跨日會重新計算。桶內的暫存輸入、查詢結果與快取設有兩天的生命週期。
+
+## 雙 AZ 發布流程
+
+新 ASG 的 Launch Template 指定一個 S3 發布包 SHA。舊 EC2 的 GitHub 自動更新可同時作為發布來源。發布服務每分鐘檢查該機目前運行的版本，等本機健康檢查通過後，把同一個提交的原始碼存成私有 S3 物件。發布包只有 Git 追蹤的檔案，正式環境設定仍由 Launch Template 另外載入。
+
+在原本的 onlyyou-web 上，等這次提交由現有 updater 部署後，使用執行 onlyyou.service 的使用者一次性安裝：
+
+```bash
+(
+  set -e
+  state="$HOME/.local/share/onlyyou"
+  units="$HOME/.config/systemd/user"
+  install -d -m 700 "$HOME/.config/onlyyou"
+  install -d "$units"
+  printf '%s\n' 'ONLYYOU_RELEASE_BUCKET=onlyyou-app-releases-637423242670-us-east-1' 'AWS_REGION=us-east-1' \
+    > "$HOME/.config/onlyyou/publisher.env"
+  for unit in onlyyou-publish.service onlyyou-publish.timer; do
+    install -m 644 "$state/current/deploy/ec2/$unit" "$units/$unit"
+  done
+  systemctl --user daemon-reload
+  systemctl --user enable --now onlyyou-publish.timer
+  systemctl --user start onlyyou-publish.service
+  journalctl --user -u onlyyou-publish.service -n 10 --no-pager
+)
+```
+
+確認日誌中的 Release URI 存在於私有 S3。正式升版仍需建立指定該 SHA 的 Launch Template 版本、切換 ASG 範本，以及依序替換 App。Learner Lab 的 Instance Refresh 已由課程政策封鎖，使用曾驗證的手動流程，先暫時擴到三台，確認新版健康後逐台換掉舊版，最後回到兩個 AZ 各一台。保留上一版範本與發布包，供回退使用。
+
+若原本的 onlyyou-web 停機，GitHub 到 S3 的發布會暫停。已在 ASG 運行的版本持續使用原發布包與設定。

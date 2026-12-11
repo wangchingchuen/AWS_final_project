@@ -1,0 +1,9 @@
+[Unit]
+Description=Publish the healthy OnlyYou Git release to S3
+
+[Service]
+Type=oneshot
+EnvironmentFile=%h/.config/onlyyou/publisher.env
+ExecStart=/bin/bash %h/.local/share/onlyyou/current/deploy/ec2/publish-release.sh
+TimeoutStartSec=30s
+NoNewPrivileges=yes
