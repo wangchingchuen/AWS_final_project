@@ -65,11 +65,26 @@ curl -fsS http://127.0.0.1:8000/health
 
 驗收時，先確認 `GET /api/chat/status` 回傳 `{"provider":"gemma"}`。先傳「我的報告代號是星河紙船」，再問「剛才我說的代號是什麼？」。核對第二則回覆與代號相符，並重新整理確認兩輪都能讀回。模型回報額度不足或逾時時，頁面會保留原文，可按傳送重試。
 
+## 正式 HTTPS 入口
+
+OnlyYou 的固定 HTTPS 網址由 `onlyyou-https` Lambda Function URL 提供。函式使用 [handler.py](../https/handler.py)，Lambda 的 Handler 設為 `handler.handler`。正式路徑是 **Function URL → 內部 ALB（HTTP 80）→ 私有 App EC2（HTTP 8000）**。保留既有 Function URL，Cognito 的 callback 和登出網址就能繼續使用。 [開啟 OnlyYou](https://orn46aqoajd7by46c56hljcace0lmlfr.lambda-url.us-east-1.on.aws/)
+
+| 設定 | 正式 ALB 路徑 | 舊 EC2 回退路徑 |
+|---|---|---|
+| Lambda VPC | `onlyyou-vpc` 的 `us-east-1a` 和 `us-east-1c` 私有子網 | 恢復先前備份的舊 VPC 與子網 |
+| Lambda 安全群組 | `onlyyou-ingress-sg`，內部 ALB 的 TCP 80 接受此群組 | 恢復舊 Lambda 安全群組，須能連到舊 EC2 的 TCP 8000 |
+| `ONLYYOU_UPSTREAM_HOST` | 內部 ALB 的 DNS 名稱，只填主機名稱 | 移除此變數 |
+| `ONLYYOU_UPSTREAM_PORT` | `80` | 移除此變數，由程式使用預設的 `8000` |
+| `ONLYYOU_EC2_PRIVATE_IP` | 可保留原值供回退 | 舊 `onlyyou-web` 的私有 IPv4 |
+| `ONLYYOU_PORTRAIT_BUCKET` | 沿用原本的私有肖像桶 | 沿用同一個桶 |
+
+切換前，備份正式 Lambda 的程式包與完整設定，並從測試 Lambda 驗證內部 ALB 的 `/health`。先更新轉送程式，確認舊路徑仍回 HTTP 200。等 Lambda 更新完成後，再一併套用正式 VPC 設定及 ALB 上游變數。切換後從固定 HTTPS 網址重複檢查 `/health`，確認 `/api/chat/status` 回傳 `{"provider":"gemma"}`，最後驗證 Cognito 登入和既有對話。
+
+如果切換後出現 502 或 503，將備份的 VPC、子網、安全群組與環境變數一併還原。新版轉送程式可直接使用舊 EC2 設定。確認舊主機仍在運行，再用固定網址驗證 `/health`。超過 4 MiB 的肖像繼續使用私有 S3 的一分鐘簽署網址。
+
 ## Cognito 帳號登入
 
-OnlyYou 的固定 HTTPS 網址由 `onlyyou-https` Lambda Function URL 提供。轉送程式位於 `deploy/https/handler.py`，透過 VPC 連到 `onlyyou-web` 的私有 IP 與 TCP 8000。一般 EC2 停機再啟動會保留這個私有 IP。更換實例時須一併更新 Lambda 的 `ONLYYOU_EC2_PRIVATE_IP` 和安全群組的目的位址。超過 4 MiB 的角色肖像使用私有 S3 物件的一分鐘簽署網址，桶的 GET CORS 規則允許網站來源。[開啟 OnlyYou](https://orn46aqoajd7by46c56hljcace0lmlfr.lambda-url.us-east-1.on.aws/)
-
-現有 EC2 的 systemd 在每次啟動時執行 `deploy/ec2/guest-origin.sh`，從 IMDSv2 取得當次的公開 IPv4，供原 HTTP 網址上的訪客連結對話。一般使用者可直接收藏固定 HTTPS 網址。
+舊 `onlyyou-web` 的 systemd 在每次啟動時執行 `deploy/ec2/guest-origin.sh`，從 IMDSv2 取得當次的公開 IPv4，供原 HTTP 網址上的訪客連結對話。一般使用者可直接收藏固定 HTTPS 網址。
 
 使用 Cognito User Pool 的登入頁、支援註冊的設定，以及沒有 client secret 的 App Client。App Client 啟用 Cognito 登入、Authorization code grant 與 `openid` scope。將公開網站的 `/auth/callback` 登記為 callback URL，網站根路徑 `/` 登記為 sign-out URL。手機與電腦使用相同的 HTTPS 網址；本機開發可用 `http://localhost:8000`。[AWS 授權端點文件](https://docs.aws.amazon.com/cognito/latest/developerguide/authorization-endpoint.html)
 
