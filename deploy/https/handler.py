@@ -1,4 +1,4 @@
-"""OnlyYou's Lambda Function URL forwards requests to one EC2 private address."""
+"""Forward the OnlyYou Function URL to the internal ALB or fallback EC2."""
 
 import base64
 import http.client
@@ -34,7 +34,11 @@ def handler(event, context):
         headers["Cookie"] = "; ".join(event["cookies"])
     query = event.get("rawQueryString")
     target = path + ("?" + query if query else "")
-    conn = http.client.HTTPConnection(os.environ["ONLYYOU_EC2_PRIVATE_IP"], 8000, timeout=100)
+    conn = http.client.HTTPConnection(
+        os.environ.get("ONLYYOU_UPSTREAM_HOST") or os.environ["ONLYYOU_EC2_PRIVATE_IP"],
+        int(os.environ.get("ONLYYOU_UPSTREAM_PORT", "8000")),
+        timeout=100,
+    )
     try:
         conn.request(method, target, body=body, headers=headers)
         res = conn.getresponse()

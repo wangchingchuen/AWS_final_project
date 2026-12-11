@@ -1,6 +1,6 @@
 ﻿# OnlyYou
 
-OnlyYou 是一個粉色系的伴侶聊天室 Web Service，讓使用者自訂角色，在課業忙碌時也能有自己的聊天空間。初版已部署到課程的 AWS Academy Learner Lab。
+OnlyYou 是一個粉色系的伴侶聊天室 Web Service，讓使用者自訂角色，在課業忙碌時也能有自己的聊天空間。正式站部署在 AWS Academy Learner Lab 的 `us-east-1`，由跨兩個可用區的 EC2 提供服務。
 
 ## 程式功能
 
@@ -33,32 +33,39 @@ npm.cmd start
 
 | 項目 | 目前設定 |
 |---|---|
-| 執行環境 | AWS Academy Learner Lab 的 `us-east-1`，單台 `onlyyou-web` EC2，Amazon Linux 2023 + Node.js 24 |
-| 網路 | 使用預設 VPC 與公開 IPv4。SSH 的 TCP 22 限管理者 IP，網站的 TCP 8000 對公開 IPv4 開放。 |
-| 網站入口 | [固定 HTTPS 聊天室](https://orn46aqoajd7by46c56hljcace0lmlfr.lambda-url.us-east-1.on.aws/)。EC2 目前的 HTTP 網址可供既有訪客連結對話。 |
-| 上線驗證 | 從 EC2 外部確認首頁回傳 HTTP 200，`/health` 回傳 `{"status":"ok"}`。 |
-| GitHub 同步 | EC2 使用單一 repo 的唯讀 SSH Deploy Key。systemd 計時器每分鐘檢查 `main`。有新提交時執行檢查、切換版本並重啟服務，健康檢查失敗會嘗試回復前一版。 |
+| 正式站 | [固定 HTTPS 聊天室](https://orn46aqoajd7by46c56hljcace0lmlfr.lambda-url.us-east-1.on.aws/) 由 Lambda Function URL 轉送至內部 `onlyyou-alb`，再轉到 `onlyyou-app-asg` 的私有 EC2。 |
+| 正式網路 | 自訂 VPC `onlyyou-vpc`（`10.0.0.0/16`）跨 `us-east-1a`、`us-east-1c`，每區各有一個公有與私有子網及 NAT Gateway。S3、DynamoDB Gateway Endpoints 都綁定兩張私有路由表。 |
+| 安全群組 | 內部 ALB 的 TCP 80 接受 Lambda 入口與 Locust 測試機的安全群組。App 的 TCP 8000 只接受 ALB 安全群組，不配置公開 IPv4。 |
+| 容量與驗收 | ASG 日常維持兩台，最多三台。正式切換後固定網址連續七次通過 `/health`，也完成 Cognito 登入、歷史對話讀取與 Gemma 回覆保存驗收。 |
+| 舊站與發布 | 原本的 `onlyyou-web` 留在預設 VPC，作為驗收站、S3 發布來源及回退入口。它在線時，systemd 每分鐘檢查 GitHub `main`，並將通過本機健康檢查的版本打包到私有 S3。 |
 
 首次安裝、註冊 Deploy Key 和管理服務的指令見 [EC2 部署與 GitHub 同步](deploy/ec2/README.md)。
 
-### 確認 GitHub 更新已上線
+### 從本機開發到正式上線
 
-推送到 GitHub `main` 後，在 EC2 執行以下指令。部署成功會顯示 `Deployed <SHA>`，目前版本的 SHA 也會出現在發布目錄路徑末尾。
+1. 在本機開功能分支，完成修改並跑測試，再合併至 GitHub `main`。直接改舊 EC2 上的檔案不會進入 S3 發布包，發布以 Git 提交為準。
+2. 在舊 `onlyyou-web` 驗收介面與聊天。它會自動更新到 `main`，通過本機健康檢查後，發布計時器會把同一個 SHA 打包到私有 S3。**發布包出現在 S3 時，正式站仍在跑先前指定的版本。**
+3. 驗收通過後，以同一個 SHA 的 S3 發布包建立新版 Launch Template，更新 ASG 並逐台替換。Learner Lab 封鎖了 Instance Refresh，目前須手動換機。兩個 AZ 各有一台新版健康主機後，用正式 HTTPS 網址確認 `/health`、登入與聊天。
+
+舊站與正式站目前共用 DynamoDB、Cognito 和 S3。介面和一般聊天使用測試帳號與合成訊息。測試刪除、資料結構變更或會影響共用資源的操作時，使用獨立測試表、測試儲存位置或本機 SQLite。
+
+在舊 `onlyyou-web` 檢查 GitHub 同步與 S3 發布。更新成功的日誌會顯示 `Deployed <SHA>`，發布成功會顯示 `Release: s3://...`。
 
 ```bash
 systemctl --user list-timers onlyyou-update.timer
 journalctl --user -u onlyyou-update.service -n 20 --no-pager
+journalctl --user -u onlyyou-publish.service -n 20 --no-pager
 readlink "$HOME/.local/share/onlyyou/current"
 curl -fsS http://127.0.0.1:8000/health
 ```
 
 ### Learner Lab 停機與重開
 
-Lab 結束時 EC2 會停機，網站和同步暫停。下次 **Start Lab** 後，服務和計時器會隨 EC2 開機恢復，並在下一次檢查時抓取 `main` 的更新。若公開 IPv4 改變，從 EC2 Console 複製新地址來更新網站連結和 SSH 指令即可。
+只停止舊 `onlyyou-web` 時，GitHub 同步和 S3 打包會暫停。只要正式 ASG 還在運行，固定 HTTPS 網址仍會提供服務。Lab 結束時 EC2 可能停機，重開後先確認 ASG 有兩台健康主機。若舊站的公開 IPv4 改變，只需更新舊站的 HTTP 連結和 SSH 指令，正式 HTTPS 網址照常使用。NAT Gateway 和 ALB 留著仍會計費。
 
 ## AWS 提案架構與後續實驗
 
-以下是期末專案的目標架構。現有部署是單台 EC2，完整架構與實驗仍待實作或驗證。
+下圖保留期末提案的目標架構。正式站現已採用單區域雙 AZ 部署，入口使用 Lambda Function URL，聊天模型使用 Cloudflare Gemma 4。
 
 ```mermaid
 flowchart LR
@@ -85,7 +92,7 @@ flowchart LR
 - App 由 EC2 Auto Scaling Group 跨可用區執行，外部會話寫入 DynamoDB。ALB 以 /health 檢查服務。靜態檔可移至 S3，維持同源 API 路徑。
 - ALB security group 限制 CloudFront origin-facing prefix list，並在 ALB listener 驗證 CloudFront 的自訂來源標頭，以區分不同 distribution。App 在 8000 僅允許 ALB security group。Worker 不開入站，主動拉 SQS，各角色使用獨立 IAM 權限。
 - 私有子網使用 S3 與 DynamoDB Gateway Endpoints。完整實驗架構依提案規劃每個 AZ 配置 NAT Gateway。NAT 按運行時間與處理流量計費，費率與預算應以實驗區域和 Learner Lab 為準。[AWS NAT Gateway 定價](https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateway-pricing.html)
-- 預算緊時先在 Learner Lab 驗證可用服務、區域與剩餘額度。優先短時段運行單一 EC2 與 Mock Bedrock 展示版，完整環境只在對應實驗時開啟，並記錄 EC2、ALB、NAT、公開 IPv4 和模型用量。完整的雲端整合與實驗仍待執行。
+- 壓測使用兩秒模擬回覆。合照背景工作、EventBridge 雲端排程和多 Region 備援仍待實作。
 
 ### 實驗設計
 
@@ -95,7 +102,9 @@ flowchart LR
 | 會話容錯 | 兩個 AZ 各有健康 App，持續對話時停止其中一台實例，透過 ALB 繼續發送與讀取會話 | 故障期間請求錯誤率、恢復時間、已確認寫入訊息的保存率，保留 ALB target 健康狀態截圖 |
 | 合照效能與成本 | 同一模型、輸入量及聊天／合照比例下，比較同步生成與 SQS + EC2 Worker | 聊天 p95、從提交到完成的圖片時間、實驗期間 EC2 與 SQS 成本 / 成功合照數，另記模型費用 |
 
-預期 ASG 擴容後能降低高負載下的延遲，失去一個 App 後另一個 AZ 能繼續提供會話，合照非同步處理可降低對聊天的影響。等 AWS 實測後再用圖表或截圖報告結果。
+- **聊天擴展性已實測。** 六輪 Locust 測試涵蓋固定兩台與允許擴容兩組，各跑 10／50／100 人。CloudWatch 與 ASG Activity 記錄到健康主機數由 2 台增至 3 台。在 100 人、兩秒模擬回覆下，兩組的 p95 都是 2.10 秒，吞吐量都是 33.07 req/s。
+- **會話容錯已實測。** 確認一台 EC2 停機後，另一台成功接續 60 輪新對話。全程 72 輪已確認對話均可讀回。 [雙 AZ 容錯紀錄](docs/member2-chat.md#aws-雙-az-容錯實測)
+- **合照效能與成本**仍待實測。
 
 ### Learner Lab 待確認與替代方案
 
@@ -104,10 +113,11 @@ flowchart LR
 | 提案項目 | 目前狀態 |
 |---|---|
 | Bedrock 文字與合照模型 | 聊天可使用 Cloudflare Gemma 4，肖像可使用 Cloudflare FLUX.2。合照由瀏覽器組成。 |
-| CloudFront 與 S3 OAC | CloudFront 未列出。初版由 EC2 提供網頁，S3 本身列為可用。 |
+| CloudFront 與 S3 OAC | CloudFront 未列出。正式 HTTPS 入口由 Lambda 轉送至內部 ALB，EC2 提供網頁，私有 S3 存放肖像及發布包。 |
 | Cognito | 程式支援 Cognito User Pool。啟用環境與測試方式見部署文件。 |
 | Polly、Transcribe | 清單未列出。初版的語音依瀏覽器支援與權限。 |
 | EventBridge Scheduler | EventBridge 和 Lambda 有列出，Scheduler 的個別權限未驗證。 |
 | 自訂 IAM App／Worker 角色 | 課程限制自訂角色，EC2 使用預建的 LabInstanceProfile。 |
-| NAT Gateway、Gateway Endpoints | VPC 有列出，個別建立權限仍待確認。雙 NAT 架構先保留在設計中。 |
-| DynamoDB、ALB、ASG、SQS／DLQ、SNS、CloudWatch | Lab 清單列出對應服務。後續依實驗需求與 Lab 預算整合和驗證。 |
+| NAT Gateway、Gateway Endpoints | 兩個 AZ 各有一個 NAT Gateway。S3 與 DynamoDB 端點已綁定兩個私有子網的路由表。 |
+| DynamoDB、ALB、ASG、CloudWatch | 已用於正式部署或雙 AZ、擴展性實驗。 |
+| SQS／DLQ、SNS | 合照背景工作與通知尚待整合驗證。 |
