@@ -12,6 +12,7 @@ import { scheduleApi, isSchedulePath } from './chat/schedule-api.mjs'
 const files = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
+  ['/schedule.js', ['schedule.js', 'text/javascript; charset=utf-8']],
   ['/shares.js', ['shares.js', 'text/javascript; charset=utf-8']],
   ['/style.css', ['style.css', 'text/css; charset=utf-8']],
   ['/partner.jpg', ['partner.jpg', 'image/jpeg']]

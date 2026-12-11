@@ -4,6 +4,11 @@
   affinity: 12, jobs: []
 }
 import { sharingControls } from './shares.js'
+import {
+  createScheduleClient,
+  prepareScheduleRequest,
+  combineScheduleMessages
+} from './schedule.js'
 
 function load(storage, key, fallback) {
   try { return JSON.parse(storage.getItem(key)) ?? fallback } catch { return fallback }
@@ -38,6 +43,16 @@ const state = { ...defaults, jobs: [], ...saved }
 // Old chats and scheduled deliveries belong to this browser. New chat turns come from the shared session.
 state.localMessages ??= [...state.messages]
 state.sessionId ??= makeId()
+// Member 4: independent cloud schedule state
+const cloudEnabled = Boolean(account.sub && account.cloudSchedule)
+
+let cloudJobs = []
+let cloudMessages = []
+let remoteMessages = []
+
+let scheduleSubmitting = false
+const cancellingCloudJobs = new Set()
+
 let version = 0
 let opening
 const $ = selector => document.querySelector(selector)
@@ -93,15 +108,18 @@ async function request(path, method, body, timeout = 15000) {
 
 function mergeMessages(remote) {
   // Keep the server's commit order even if clocks on two EC2s differ slightly.
+  const local = cloudEnabled
+    ? combineScheduleMessages(state.localMessages, cloudMessages)
+    : state.localMessages
   const result = []
   let i = 0
   for (const msg of remote) {
-    while (i < state.localMessages.length && (state.localMessages[i].at ?? 0) < msg.at) {
-      result.push(state.localMessages[i++])
+    while (i < local.length && (local[i].at ?? 0) < msg.at) {
+      result.push(local[i++])
     }
     result.push(msg)
   }
-  return result.concat(state.localMessages.slice(i)).slice(-120)
+  return result.concat(local.slice(i)).slice(-120)
 }
 
 function applySession(session) {
@@ -110,7 +128,8 @@ function applySession(session) {
   state.partner = session.partner
   state.portrait = session.portrait
   state.affinity = session.affinity
-  state.messages = mergeMessages(session.messages)
+  remoteMessages = session.messages
+  state.messages = mergeMessages(remoteMessages)
   save()
   render()
 }
@@ -129,13 +148,19 @@ function ensureSession() {
 function save() {
   try {
     if (accountCache) {
-      const { jobs, localMessages, pending } = state
-      sessionStorage.setItem(accountCache, JSON.stringify({ jobs, localMessages, pending }))
+      const { jobs, localMessages, pending, pendingSchedule } = state
+      sessionStorage.setItem(accountCache, JSON.stringify({
+        jobs, localMessages, pending, pendingSchedule
+      }))
     } else {
       localStorage.setItem(guestKey, JSON.stringify(state))
     }
   }
-  catch { status.textContent = '瀏覽器無法保存這次的變更。' }
+  catch {
+    status.textContent = '瀏覽器無法保存這次的變更。'
+    return false
+  }
+  return true
 }
 
 function portraitUrl() {
@@ -285,8 +310,12 @@ function appendScheduledMessage(text) {
   speak(text)
   const item = { text, at: Date.now() }
   state.localMessages = [...state.localMessages, item].slice(-120)
-  state.messages.push(item)
-  state.messages = state.messages.slice(-120)
+  if (cloudEnabled) {
+    state.messages = mergeMessages(remoteMessages)
+  } else {
+    state.messages.push(item)
+    state.messages = state.messages.slice(-120)
+  }
   save()
   render()
 
@@ -569,25 +598,272 @@ $('#photo-form').addEventListener('submit', async event => {
     button.disabled = false
   }
 })
+// Member 4: cloud schedule UI
+const scheduleForm = $('#schedule-form')
+const scheduleButton = scheduleForm.querySelector('.primary')
+
+const scheduleNotice = document.createElement('output')
+scheduleNotice.setAttribute('role', 'status')
+
+const scheduleSyncNotice = document.createElement('small')
+scheduleSyncNotice.setAttribute('role', 'status')
+
+const abandonSchedule = document.createElement('button')
+abandonSchedule.type = 'button'
+abandonSchedule.className = 'quiet'
+abandonSchedule.textContent = '放棄重試'
+abandonSchedule.hidden = true
+
+if (cloudEnabled || state.pendingSchedule) {
+  scheduleForm.append(
+    scheduleNotice,
+    scheduleSyncNotice,
+    abandonSchedule
+  )
+}
+
+function updateScheduleForm() {
+  const pending = state.pendingSchedule
+
+  $('#schedule-time').readOnly = Boolean(pending) || scheduleSubmitting
+  $('#schedule-text').readOnly = Boolean(pending) || scheduleSubmitting
+
+  scheduleButton.disabled =
+    scheduleSubmitting || Boolean(pending && !cloudEnabled)
+
+  scheduleButton.textContent = pending
+    ? '重試原排程'
+    : '新增排程'
+
+  abandonSchedule.hidden =
+    !pending || scheduleSubmitting
+
+  const hint = scheduleForm.querySelector('p')
+
+  if (cloudEnabled) {
+    hint.textContent =
+      '後端排程已啟用，關閉頁面後仍可由後端執行。舊有本機排程維持原本模式。'
+  } else if (pending) {
+    hint.textContent =
+      '後端排程目前未啟用。尚有未確認的請求，請勿直接重複建立。'
+  } else {
+    hint.textContent =
+      '關閉頁面後，到期訊息會在下次開啟時送達。'
+  }
+}
+
+function restorePendingSchedule() {
+  const pending = state.pendingSchedule
+  if (!pending) return
+
+  const date = new Date(pending.scheduledAt)
+  const local = new Date(
+    date.getTime() - date.getTimezoneOffset() * 60000
+  )
+
+  $('#schedule-time').value =
+    local.toISOString().slice(0, 16)
+
+  $('#schedule-text').value = pending.text
+
+  scheduleNotice.textContent =
+    '有一筆尚未確認的排程，可以使用原識別碼安全重試。'
+
+  updateScheduleForm()
+}
+
+abandonSchedule.addEventListener('click', () => {
+  if (scheduleSubmitting || !state.pendingSchedule) return
+
+  if (!window.confirm(
+    '原請求可能已成功建立。放棄重試不會取消後端排程，請先確認排程清單。確定放棄？'
+  )) return
+
+  delete state.pendingSchedule
+  save()
+
+  $('#schedule-time').value = ''
+
+  scheduleNotice.textContent =
+    '已放棄重試。請確認是否已有相同排程。'
+
+  updateScheduleForm()
+  refreshCloudSchedules()
+})
+
+const scheduleClient = cloudEnabled
+  ? createScheduleClient({
+      request,
+      onSnapshot({ jobs, messages, newMessages }) {
+        const changed =
+          JSON.stringify(cloudMessages) !==
+          JSON.stringify(messages)
+
+        cloudJobs = jobs
+        cloudMessages = messages
+
+        if (changed) {
+          state.messages = mergeMessages(remoteMessages)
+          render()
+        }
+
+        renderJobs()
+
+        // Only read newly delivered messages in the visible page.
+        if (document.visibilityState === 'visible') {
+          for (const item of newMessages) {
+            speak(item.text)
+          }
+        }
+      }
+    })
+  : null
+
+async function refreshCloudSchedules() {
+  if (!scheduleClient) return
+
+  try {
+    await scheduleClient.refresh()
+    scheduleSyncNotice.textContent = ''
+  } catch (error) {
+    scheduleSyncNotice.textContent =
+      '暫時無法同步後端排程，稍後將再試。'
+  }
+}
+
 function renderJobs() {
-  const jobs = [...state.jobs].sort((a, b) => a.time - b.time)
+  const local = state.jobs.map(job => ({
+    ...job,
+    source: 'local'
+  }))
+
+  const cloud = cloudJobs
+    .filter(job => job.status === 'pending')
+    .map(job => ({
+      ...job,
+      time: job.scheduledAt,
+      source: 'cloud'
+    }))
+
+  const jobs = [...local, ...cloud]
+    .sort((a, b) => a.time - b.time)
+
   $('#scheduled').replaceChildren(...jobs.map(job => {
     const item = document.createElement('div')
     item.className = 'job'
+
     const detail = document.createElement('span')
-    detail.textContent = new Date(job.time).toLocaleString('zh-TW') + ' · ' + job.text
+
+    const label = cloudEnabled
+      ? (job.source === 'cloud' ? '【後端】' : '【本機】')
+      : ''
+
+    detail.textContent =
+      label +
+      new Date(job.time).toLocaleString('zh-TW') +
+      ' · ' + job.text
+
     const cancel = document.createElement('button')
     cancel.type = 'button'
     cancel.className = 'quiet'
     cancel.textContent = '取消'
-    cancel.addEventListener('click', () => {
-      state.jobs = state.jobs.filter(entry => entry.id !== job.id)
-      save()
-      renderJobs()
+
+    cancel.disabled =
+      job.source === 'cloud' &&
+      cancellingCloudJobs.has(job.id)
+
+    cancel.addEventListener('click', async () => {
+      if (job.source === 'local') {
+        state.jobs = state.jobs.filter(
+          entry => entry.id !== job.id
+        )
+        save()
+        renderJobs()
+        return
+      }
+
+      if (cancellingCloudJobs.has(job.id)) return
+
+      cancellingCloudJobs.add(job.id)
+      cancel.disabled = true
+
+      try {
+        await scheduleClient.cancel(job.id)
+        cloudJobs = cloudJobs.filter(
+          entry => entry.id !== job.id
+        )
+        scheduleNotice.textContent = '已取消排程。'
+      } catch (error) {
+        scheduleNotice.textContent = error.message
+      } finally {
+        cancellingCloudJobs.delete(job.id)
+        renderJobs()
+        await refreshCloudSchedules()
+      }
     })
+
     item.append(detail, cancel)
     return item
   }))
+}
+
+async function submitCloudSchedule() {
+  if (scheduleSubmitting || !cloudEnabled) return
+
+  scheduleSubmitting = true
+  updateScheduleForm()
+
+  try {
+    await ensureSession()
+
+    const pending = prepareScheduleRequest(
+      state.pendingSchedule,
+      $('#schedule-text').value.trim(),
+      new Date($('#schedule-time').value).getTime(),
+      makeId
+    )
+
+    state.pendingSchedule = pending
+
+    // Persist the request ID before contacting the server.
+    if (!save()) {
+      throw Error('無法保存重試識別碼，尚未送出排程。')
+    }
+
+    scheduleNotice.textContent = '正在建立排程…'
+
+    const { job } = await scheduleClient.create(pending)
+
+    if (!job || job.id !== pending.requestId) {
+      throw Error('無法確認排程結果，請重試原請求。')
+    }
+
+    delete state.pendingSchedule
+    save()
+
+    $('#schedule-time').value = ''
+
+    cloudJobs = [
+      ...cloudJobs.filter(entry => entry.id !== job.id),
+      job
+    ]
+
+    renderJobs()
+
+    scheduleNotice.textContent =
+      job.status === 'pending'
+        ? '排程已保存至後端。'
+        : '已確認原排程狀態：' + job.status
+
+  } catch (error) {
+    scheduleNotice.textContent = state.pendingSchedule
+      ? error.message + ' 請使用原請求重試。'
+      : error.message
+  } finally {
+    scheduleSubmitting = false
+    updateScheduleForm()
+    await refreshCloudSchedules()
+  }
 }
 
 function deliverJobs() {
@@ -600,8 +876,20 @@ function deliverJobs() {
   if (due.length) renderJobs()
 }
 
-$('#schedule-form').addEventListener('submit', event => {
+$('#schedule-form').addEventListener('submit', async event => {
   event.preventDefault()
+
+  if (cloudEnabled) {
+    await submitCloudSchedule()
+    return
+  }
+
+  // Never silently convert an uncertain cloud request to a local job.
+  if (state.pendingSchedule) {
+    scheduleNotice.textContent =
+      '請先處理尚未確認的後端排程。'
+    return
+  }
   const input = $('#schedule-time')
   const time = new Date(input.value).getTime()
   const text = $('#schedule-text').value.trim()
@@ -622,8 +910,13 @@ document.addEventListener('visibilitychange', async () => {
   if (!account.enabled || document.visibilityState !== 'visible') return
   try {
     const current = await request('/api/account/status', 'GET')
-    if (current.sub !== account.sub) return location.reload()
+    if (
+      current.sub !== account.sub ||
+      Boolean(current.sub && current.cloudSchedule) !== cloudEnabled
+    ) return location.reload()
+
     if (account.sub) applySession(await request('/api/session', 'GET'))
+    await refreshCloudSchedules()
   } catch { status.textContent = '目前無法更新對話，請重新整理。' }
 })
 // Check ownership before displaying a previously cached guest conversation.
@@ -632,6 +925,15 @@ function startDeviceState() {
   renderJobs()
   deliverJobs()
   setInterval(deliverJobs, 1000)
+
+  // Member 4: preserve local jobs and start cloud synchronization
+  updateScheduleForm()
+  restorePendingSchedule()
+
+  if (cloudEnabled) {
+    refreshCloudSchedules()
+    setInterval(refreshCloudSchedules, 5000)
+  }
   if (state.pending && state.messages.some(m => m.requestId === state.pending.requestId)) {
     if (message.value === state.pending.message) message.value = ''
     delete state.pending
