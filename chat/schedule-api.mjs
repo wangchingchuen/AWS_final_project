@@ -56,7 +56,7 @@ export async function scheduleApi({
     )
   }
 
-  // 4. 建立排程
+  // 4. 建立排程，支援 Idempotency
   if (
     path === '/api/schedules' &&
     method === 'POST'
@@ -64,14 +64,20 @@ export async function scheduleApi({
 
     const body = await readBody()
 
-    // roomId 一律使用後端驗證過的 ID
-    const job = createSchedule(
+    // 先驗證資料格式
+    // 是否為已到期的重送請求由 Store 判斷
+    const candidate = createSchedule(
       roomId,
       body,
-      now
+      now,
+      { allowPast: true }
     )
 
-    await scheduleStore.create(job)
+    // 必須回傳資料庫中的實際排程
+    // 而不是直接回傳新建立的 candidate
+    const job = await scheduleStore.create(
+      candidate
+    )
 
     return { job }
   }
