@@ -174,7 +174,8 @@ export async function createApp(env = process.env, { portraits, fetchModel, auth
     shares = turnShares(dynamoClient(env), env.ONLYYOU_SHARE_TABLE, env.ONLYYOU_SHARE_URL)
   }
   const services = { store, delay, portraits, generateReply, auth: auth ?? await cognitoAuth(env), weekly, shares }
-  const server = createServer((request, response) => serve(request, response, services).catch(error => {
+  // Keep target connections open longer than the ALB's 60-second idle timeout.
+  const server = createServer({ keepAliveTimeout: 70_000 }, (request, response) => serve(request, response, services).catch(error => {
     if (!(error instanceof ChatError)) console.error('chat storage:', error.name)
     send(response, error instanceof ChatError ? error.status : 503,
       { error: error instanceof ChatError ? error.message : '無法讀寫會話，請稍後重試。' })
