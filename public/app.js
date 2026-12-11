@@ -5,8 +5,13 @@
 }
 import { sharingControls } from './shares.js'
 
-let saved
-try { saved = JSON.parse(localStorage.getItem('onlyyou-v1')) } catch {}
+function load(storage, key, fallback) {
+  try { return JSON.parse(storage.getItem(key)) ?? fallback } catch { return fallback }
+}
+
+const guestSelection = load(sessionStorage, 'onlyyou-selected-guest', '')
+const guestKey = guestSelection ? 'onlyyou-guest-room-' + guestSelection : 'onlyyou-v1'
+let saved = load(localStorage, guestKey, null)
 const accountResponse = await fetch('/api/account/status', {
   cache: 'no-store', headers: saved?.sessionId ? { 'X-Session-Id': saved.sessionId } : {}
 }).catch(() => null)
@@ -15,12 +20,21 @@ if (!accountResponse?.ok) {
   throw Error('Account service unavailable')
 }
 const account = await accountResponse.json()
-const accountCache = account.sub ? 'onlyyou-device-' + account.sub : null
+const selectionKey = account.sub ? 'onlyyou-selected-' + account.sub : 'onlyyou-selected-guest'
+const selected = account.sub ? load(sessionStorage, selectionKey, '') : guestSelection
+const accountCache = account.sub ? 'onlyyou-device-' + account.sub + (selected ? '-' + selected : '') : null
 if (accountCache) {
-  if (account.adoptedGuest) localStorage.removeItem('onlyyou-v1')
-  try { saved = JSON.parse(sessionStorage.getItem(accountCache)) } catch { saved = null }
+  if (account.adoptedGuest) {
+    localStorage.removeItem(guestKey)
+    if (guestSelection) {
+      const rooms = load(localStorage, 'onlyyou-guest-rooms', []).filter(room => room.id !== guestSelection)
+      localStorage.setItem('onlyyou-guest-rooms', JSON.stringify(rooms))
+      sessionStorage.removeItem('onlyyou-selected-guest')
+    }
+  }
+  saved = load(sessionStorage, accountCache, { localMessages: [] })
 }
-const state = { ...defaults, ...saved }
+const state = { ...defaults, jobs: [], ...saved }
 // Old chats and scheduled deliveries belong to this browser. New chat turns come from the shared session.
 state.localMessages ??= [...state.messages]
 state.sessionId ??= makeId()
@@ -32,6 +46,10 @@ const message = $('#message')
 const list = $('#messages')
 const canShare = Boolean(account.sub && account.turnSharing)
 const sharing = sharingControls(request)
+const roomList = $('#room-list')
+const roomStatus = $('#room-list-status')
+let rooms = []
+let primary = ''
 
 function makeId() {
   if (globalThis.crypto.randomUUID) return crypto.randomUUID()
@@ -45,7 +63,9 @@ function makeId() {
 async function request(path, method, body, timeout = 15000) {
   const headers = { 'Content-Type': 'application/json', 'X-OnlyYou-Viewer': account.sub || 'guest' }
   if (!account.sub) headers['X-Session-Id'] = state.sessionId
-  const response = await fetch(path, {
+  const url = new URL(path, location.origin)
+  if (account.sub && selected && path !== '/api/rooms') url.searchParams.set('room', selected)
+  const response = await fetch(url, {
     method, headers,
     body: JSON.stringify(body), signal: AbortSignal.timeout(timeout)
   })
@@ -56,7 +76,12 @@ async function request(path, method, body, timeout = 15000) {
       throw Error('請重新登入。')
     }
     if (response.status === 403 && !account.sub && path === '/api/session') {
-      localStorage.removeItem('onlyyou-v1')
+      localStorage.removeItem(guestKey)
+      if (guestSelection) {
+        const rooms = load(localStorage, 'onlyyou-guest-rooms', []).filter(room => room.id !== guestSelection)
+        localStorage.setItem('onlyyou-guest-rooms', JSON.stringify(rooms))
+        sessionStorage.removeItem(selectionKey)
+      }
       location.replace('/')
       throw Error('訪客對話已連結帳號。')
     }
@@ -106,21 +131,127 @@ function save() {
     if (accountCache) {
       const { jobs, localMessages, pending } = state
       sessionStorage.setItem(accountCache, JSON.stringify({ jobs, localMessages, pending }))
-    } else localStorage.setItem('onlyyou-v1', JSON.stringify(state))
+    } else {
+      localStorage.setItem(guestKey, JSON.stringify(state))
+    }
   }
   catch { status.textContent = '瀏覽器無法保存這次的變更。' }
 }
 
 function portraitUrl() {
-  return /^[a-f0-9]{64}$/.test(state.portrait?.id) ? '/portraits/' + state.portrait.id : '/partner.jpg'
+  return roomImage(state.portrait, selected ? '' : '/partner.jpg')
 }
+
+function roomImage(portrait, fallback) {
+  return /^[a-f0-9]{64}$/.test(portrait?.id) ? '/portraits/' + portrait.id : fallback
+}
+
+function avatarFor(name, url) {
+  const avatar = document.createElement(url ? 'img' : 'span')
+  avatar.className = 'avatar'
+  if (url) {
+    avatar.src = url
+    avatar.alt = ''
+  } else {
+    avatar.classList.add('avatar-initial')
+    avatar.textContent = Array.from(name)[0]
+    avatar.setAttribute('aria-hidden', 'true')
+  }
+  return avatar
+}
+
+function chooseRoom(id) {
+  sessionStorage.setItem(selectionKey, JSON.stringify(id))
+  location.reload()
+}
+
+function roomSummary(id, data) {
+  return { id, partner: data.partner, portrait: data.portrait, last: data.messages?.at(-1)?.text }
+}
+
+function guestRooms() {
+  const entries = [{ id: '', seed: defaults }, ...load(localStorage, 'onlyyou-guest-rooms', [])]
+  return entries.map(({ id, seed }) => roomSummary(id,
+    load(localStorage, id ? 'onlyyou-guest-room-' + id : 'onlyyou-v1', seed)))
+}
+
+function renderRooms() {
+  const query = $('#room-search').value.trim().toLocaleLowerCase()
+  const activeId = selected || primary
+  const entries = rooms.map(room => room.id === activeId && version ? roomSummary(room.id, state) : room)
+    .filter(room => room.partner.name.toLocaleLowerCase().includes(query))
+  roomList.replaceChildren(...entries.map(room => {
+    const button = document.createElement('button')
+    button.className = 'room-item'
+    const active = room.id === activeId
+    if (active) button.setAttribute('aria-current', 'true')
+    const description = document.createElement('span')
+    const name = document.createElement('strong')
+    const last = document.createElement('small')
+    name.textContent = room.partner.name
+    last.textContent = room.last || '尚無訊息'
+    description.append(name, last)
+    button.append(avatarFor(room.partner.name, roomImage(room.portrait, room.id === primary ? '/partner.jpg' : '')), description)
+    button.addEventListener('click', () => active ? message.focus() : chooseRoom(room.id === primary ? '' : room.id))
+    return button
+  }))
+  roomStatus.textContent = query && !entries.length ? '找不到符合的聊天室。' : ''
+}
+
+async function loadRooms() {
+  if (account.sub) {
+    ({ rooms, primary } = await request('/api/rooms', 'GET'))
+    if (selected && !rooms.some(room => room.id === selected)) return chooseRoom('')
+  } else {
+    rooms = guestRooms()
+  }
+  renderRooms()
+}
+
+$('#room-search').addEventListener('input', renderRooms)
+let creatingRoom
+$('#new-room-form').addEventListener('submit', async event => {
+  event.preventDefault()
+  const button = event.currentTarget.querySelector('.primary')
+  if (button.disabled) return
+  const partner = Object.fromEntries(new FormData(event.currentTarget))
+  partner.name = partner.name.trim()
+  partner.bio = partner.bio.trim()
+  if (!partner.name || !partner.bio) return
+  creatingRoom ??= makeId()
+  const id = creatingRoom
+  button.disabled = true
+  $('#new-room-error').textContent = ''
+  try {
+    if (account.sub) {
+      await request('/api/rooms', 'POST', { id, partner })
+    } else {
+      const entries = load(localStorage, 'onlyyou-guest-rooms', [])
+      if (entries.length >= 29 && !entries.some(room => room.id === id)) throw Error('最多可建立 30 個聊天室。')
+      const seed = { partner, sessionId: id, affinity: 12, messages: [], jobs: [], localMessages: [] }
+      if (!entries.some(room => room.id === id)) {
+        entries.push({ id, seed })
+        localStorage.setItem('onlyyou-guest-rooms', JSON.stringify(entries))
+      }
+      localStorage.setItem('onlyyou-guest-room-' + id, JSON.stringify(seed))
+    }
+    chooseRoom(id)
+  } catch (error) {
+    $('#new-room-error').textContent = error.message
+  } finally {
+    button.disabled = false
+  }
+})
 
 function render() {
   const url = portraitUrl()
-  for (const img of document.querySelectorAll('.chat-head .avatar, .portrait img')) {
-    if (img.getAttribute('src') !== url) img.src = url
-  }
-  $('.portrait img').alt = state.partner.name + '的肖像'
+  const portrait = $('.portrait img')
+  portrait.hidden = !url
+  if (url && portrait.getAttribute('src') !== url) portrait.src = url
+  portrait.alt = state.partner.name + '的肖像'
+  $('#portrait-initial').hidden = Boolean(url)
+  $('#portrait-initial').textContent = Array.from(state.partner.name)[0]
+  $('#chat-avatar').replaceChildren(avatarFor(state.partner.name, url))
   document.querySelectorAll('[data-name]').forEach(node => { node.textContent = state.partner.name })
   $('#bio').textContent = state.partner.bio
   $('#affinity').textContent = state.affinity + ' / 100'
@@ -129,11 +260,7 @@ function render() {
     const row = document.createElement('div')
     row.className = item.mine ? 'row mine' : 'row'
     if (!item.mine) {
-      const avatar = new Image()
-      avatar.className = 'avatar'
-      avatar.src = url
-      avatar.alt = ''
-      row.append(avatar)
+      row.append(avatarFor(state.partner.name, url))
     }
     const bubble = document.createElement('p')
     bubble.className = 'bubble'
@@ -151,6 +278,7 @@ function render() {
     return row
   }))
   $('.chat-body').scrollTop = $('.chat-body').scrollHeight
+  renderRooms()
 }
 
 function appendScheduledMessage(text) {
@@ -286,7 +414,6 @@ $('#settings-form').addEventListener('submit', async event => {
     button.disabled = false
   }
 })
-$('#chat-nav').addEventListener('click', () => message.focus())
 request('/api/portraits/status', 'GET').then(({ enabled }) => { $('#portrait-form').hidden = !enabled }).catch(() => {})
 $('#portrait-form').addEventListener('submit', async event => {
   event.preventDefault()
@@ -401,7 +528,8 @@ $('#photo-form').addEventListener('submit', async event => {
   button.disabled = true
   output.textContent = '正在製作合照卡…'
   try {
-    const [user, partner] = await Promise.all([loadImage(source), loadImage(portraitUrl())])
+    const url = portraitUrl()
+    const [user, partner] = await Promise.all([loadImage(source), url ? loadImage(url) : null])
     const canvas = document.createElement('canvas')
     canvas.width = 800
     canvas.height = 540
@@ -410,7 +538,18 @@ $('#photo-form').addEventListener('submit', async event => {
     context.fillStyle = evening ? '#362039' : '#f8e3ec'
     context.fillRect(0, 0, 800, 540)
     drawCover(context, user, 27, 27, 365, 400)
-    drawCover(context, partner, 408, 27, 365, 400)
+    if (partner) {
+      drawCover(context, partner, 408, 27, 365, 400)
+    } else {
+      context.fillStyle = '#efd0e1'
+      context.fillRect(408, 27, 365, 400)
+      context.fillStyle = '#752748'
+      context.font = 'bold 92px "Microsoft JhengHei", sans-serif'
+      context.textAlign = 'center'
+      context.textBaseline = 'middle'
+      context.fillText(Array.from(state.partner.name)[0], 590, 227)
+      context.textBaseline = 'alphabetic'
+    }
     context.fillStyle = evening ? '#ffe9f3' : '#53253e'
     context.font = 'bold 42px Georgia, "Microsoft JhengHei"'
     context.textAlign = 'center'
@@ -499,5 +638,6 @@ function startDeviceState() {
     save()
   }
 }
+try { await loadRooms() } catch { roomStatus.textContent = '目前無法載入聊天室清單。' }
 ensureSession().catch(() => { status.textContent = '目前無法載入會話，傳送時會再試一次。' })
 

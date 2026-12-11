@@ -69,6 +69,16 @@ export function updatePartner(store, id, input) {
   })
 }
 
+export function registerRoom(store, primary, room) {
+  return edit(store, primary, current => {
+    if (!current) throw new ChatError(409, '請先連結聊天室。')
+    const rooms = current.rooms ?? []
+    if (rooms.includes(room)) return { result: room }
+    if (rooms.length >= 29) throw new ChatError(409, '最多可建立 30 個聊天室。')
+    return { change: { ...current, rooms: [...rooms, room] }, result: room }
+  })
+}
+
 export function savePortrait(store, id, portrait, previousId) {
   return edit(store, id, current => {
     if (!current) throw new ChatError(404, '找不到會話。')

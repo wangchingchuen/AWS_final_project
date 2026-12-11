@@ -113,6 +113,27 @@ test('登入回呼、同帳號跨裝置、保留訪客紀錄與帳號隔離', as
   assert.equal((await call('GET', '/auth/callback?code=unused&state=wrong')).headers.location, '/?login=failed')
   const wrongClient = { ...desktop, Cookie: '__Host-onlyyou-access=' + token(alice, 'another-client') }
   assert.equal((await call('GET', '/api/session', wrongClient)).status, 401)
+  const second = randomUUID()
+  const secondPartner = { name: '林澈', bio: '住在海邊的插畫家', tone: '沉穩' }
+  const creation = { id: second, partner: secondPartner }
+  const created = await Promise.all([call('POST', '/api/rooms', desktop, creation), call('POST', '/api/rooms', mobile, creation)])
+  for (const result of created) assert.deepEqual(result.body, { id: second })
+  const directory = await call('GET', '/api/rooms', mobile)
+  assert.equal(directory.body.primary, guestId)
+  assert.deepEqual(directory.body.rooms.map(room => room.partner), [partner, secondPartner])
+  const scope = '?room=' + second
+  assert.equal((await call('GET', '/api/session' + scope, other)).status, 404)
+  assert.equal((await call('POST', '/api/session' + scope, other, { partner })).status, 404)
+  assert.equal((await call('GET', '/api/session', { 'X-Session-Id': second })).status, 403)
+  const secondTurn = randomUUID()
+  assert.equal((await call('POST', '/api/chat' + scope, mobile,
+    { message: '第二間聊天室', requestId: secondTurn })).status, 200)
+  const secondSession = (await call('GET', '/api/session' + scope, desktop)).body
+  assert.deepEqual(secondSession.partner, secondPartner)
+  assert.deepEqual(secondSession.messages.filter(entry => entry.mine).map(entry => entry.text), ['第二間聊天室'])
+  assert.equal((await call('GET', '/api/session', desktop)).body.messages.length, 6)
+  assert.equal((await call('GET', '/api/shares/preview/' + secondTurn, desktop)).body.text, '第二間聊天室')
+  assert.equal((await call('POST', '/api/reports/weekly' + scope, mobile, {})).body.room, second)
   const logout = await call('POST', '/auth/logout', desktop)
   assert.match(logout.headers['set-cookie'][0], /Max-Age=0/)
   assert.equal(new URL(logout.headers.location).pathname, '/logout')

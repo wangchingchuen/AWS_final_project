@@ -29,3 +29,127 @@ dialog{width:min(440px,calc(100% - 28px));max-height:90dvh;border:1px solid var(
 #share-list{list-style:none;padding:0;display:grid;gap:.5rem}
 #share-list button{max-width:100%;text-align:start;overflow-wrap:anywhere}
 #share-dialog [hidden],#space [hidden]{display:none!important}
+
+/* The conversation list, thread, and character details are separate panes. */
+.top {
+  height: 66px;
+  padding-inline: clamp(16px, 3vw, 38px);
+  gap: 10px;
+}
+.top .brand { font-size: 28px; }
+.layout {
+  width: calc(100% - clamp(24px, 6vw, 80px));
+  max-width: 1520px;
+  height: calc(100dvh - 110px);
+  min-height: 430px;
+  margin: 22px auto;
+  grid-template-columns: clamp(215px, 24vw, 290px) minmax(0, 1fr) clamp(210px, 23vw, 300px);
+  gap: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  box-shadow: 0 16px 42px #6b2c4c12;
+}
+.rail, .chat, .profile { border: 0; border-radius: 0; min-height: 0; }
+.rail { padding: 16px 12px 10px; border-right: 1px solid var(--border); }
+.rail-intro { padding: 0 3px 12px; display: flex; justify-content: space-between; align-items: center; }
+.rail-intro h1 { font-size: 21px; }
+.new-room {
+  display: grid;
+  place-items: center;
+  width: 35px;
+  height: 35px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: #fae8f1;
+  color: #902c5b;
+  font-size: 21px;
+}
+.new-room:hover { background: #f4d4e5; }
+.room-search input {
+  width: 100%;
+  padding: 9px 10px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: #fbf2f7;
+  color: inherit;
+  font-size: 13px;
+}
+.room-list { flex: 1; min-height: 0; overflow: auto; margin: 8px -4px 0; padding: 3px 4px; }
+.room-list-status { padding-inline: 4px; color: var(--muted); font-size: 12px; }
+.room-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: start;
+  width: 100%;
+  border-radius: 12px;
+  padding: 9px 8px;
+}
+.room-item:hover { background: #fcf0f6; }
+.room-item[aria-current] { background: #f7e2ee; }
+.room-item > span:last-child { min-width: 0; display: grid; gap: 4px; }
+.room-item strong, .room-item small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-item strong { font-size: 14px; }
+.avatar { flex: none; }
+.avatar-initial {
+  display: inline-grid;
+  place-items: center;
+  background: #efd0e1;
+  color: #752748;
+  font-weight: 700;
+}
+.rail nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding-top: 7px;
+  margin-top: 7px;
+  border-top: 1px solid var(--border);
+}
+.rail nav button { padding: 6px 7px; font-size: 12px; }
+.rail nav span { width: auto; font-size: 13px; }
+.profile { border-left: 1px solid var(--border); }
+.portrait:has(img[hidden]) { background: radial-gradient(circle at 50% 18%, #f8dae9, #b8618a 74%); }
+#portrait-initial:not([hidden]) {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  width: 96px;
+  height: 96px;
+  left: calc(50% - 48px);
+  top: clamp(20px, 10%, 64px);
+  border-radius: 50%;
+  background: #fbedf4;
+  color: #8a3d64;
+  font-size: 42px;
+  font-weight: bold;
+}
+@media (max-width: 900px) {
+  .layout { grid-template-columns: minmax(190px, .45fr) minmax(0, 1fr); }
+  .profile { display: none; }
+}
+@media (max-width: 620px) {
+  .top { height: 56px; padding-inline: 10px; }
+  .top .brand { font-size: 23px; }
+  .top .quiet { padding: 7px; }
+  .layout {
+    width: calc(100% - 16px);
+    margin: 8px auto;
+    height: calc(100dvh - 72px);
+    min-height: 420px;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .rail { border-right: 0; border-bottom: 1px solid var(--border); padding: 7px; }
+  .rail-intro { padding-bottom: 4px; }
+  .rail-intro h1 { font-size: 16px; }
+  .new-room { width: 29px; height: 29px; }
+  .room-search input { padding-block: 5px; }
+  .room-list { display: flex; overflow-x: auto; margin-top: 4px; }
+  .room-item { width: auto; flex: none; padding: 5px 8px; }
+  .room-item .avatar { width: 31px; height: 31px; }
+  .room-item strong { max-width: 100px; }
+  .room-item small { display: none; }
+  .rail nav { justify-content: start; margin-top: 2px; padding-top: 2px; }
+}

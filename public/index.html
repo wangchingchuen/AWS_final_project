@@ -12,16 +12,18 @@
   <header class="top"><a class="brand" href="/" aria-label="OnlyYou 首頁"><span>♡</span> OnlyYou<i>.</i></a><button class="quiet" data-open="settings">⚙　伴侶設定</button><button class="quiet" id="account-button" hidden>登入</button></header>
   <main class="layout">
     <aside class="rail" aria-label="互動功能">
-      <div class="rail-intro"><h1>只屬於你</h1></div>
-      <nav>
-        <button class="active" id="chat-nav"><span>◌</span> 聊天室</button>
+      <div class="rail-intro"><h1>聊天室</h1><button class="new-room" type="button" data-open="new-room" aria-label="新增聊天室" title="新增聊天室">＋</button></div>
+      <label class="room-search"><input id="room-search" type="search" placeholder="搜尋聊天室" aria-label="搜尋聊天室"></label>
+      <div id="room-list" class="room-list" aria-label="聊天室清單"></div>
+      <p id="room-list-status" class="room-list-status" role="status"></p>
+      <nav aria-label="目前聊天室功能">
         <button data-open="photo"><span>▧</span> 合照相簿</button>
         <button data-open="schedule"><span>◷</span> 排程訊息</button>
         <button id="space-nav" data-open="space" hidden><span>♡</span> 我的空間</button>
       </nav>
     </aside>
     <section class="chat" aria-label="聊天室">
-      <header class="chat-head"><img class="avatar" src="/partner.jpg" alt=""><h2 data-name>沈曜</h2><button id="sound" class="quiet sound" aria-pressed="false">♫ 語音關閉</button></header>
+      <header class="chat-head"><div id="chat-avatar"></div><h2 data-name>沈曜</h2><button id="sound" class="quiet sound" aria-pressed="false">♫ 語音關閉</button></header>
       <div class="chat-body">
         <div id="messages" class="messages" role="log" aria-label="聊天訊息"></div>
       </div>
@@ -32,10 +34,19 @@
       </div>
     </section>
     <aside class="profile" aria-label="伴侶介紹">
-      <div class="portrait"><img src="/partner.jpg" alt="沈曜的示範角色肖像"><div class="portrait-title"><h2 data-name>沈曜</h2><p id="bio"></p></div></div>
+      <div class="portrait"><img src="/partner.jpg" alt="沈曜的示範角色肖像"><div id="portrait-initial" aria-hidden="true"></div><div class="portrait-title"><h2 data-name>沈曜</h2><p id="bio"></p></div></div>
       <div class="bond"><div><span>♡ 好感度</span><strong id="affinity">12 / 100</strong></div><progress id="progress" max="100" value="12"></progress><button class="quiet" data-open="settings">編輯伴侶資料　→</button></div>
     </aside>
   </main>
+  <dialog id="new-room" aria-labelledby="new-room-title">
+    <form id="new-room-form">
+      <header><h2 id="new-room-title">新增聊天室</h2><button type="button" data-close aria-label="關閉">×</button></header>
+      <label>角色名字<input name="name" required maxlength="20"></label>
+      <label>個性與背景<textarea name="bio" required maxlength="200"></textarea></label>
+      <label>說話語氣<select name="tone"><option>溫柔</option><option>俏皮</option><option>沉穩</option></select></label>
+      <button class="primary">建立聊天室</button><output id="new-room-error" role="status"></output>
+    </form>
+  </dialog>
   <dialog id="space" aria-labelledby="space-title">
     <header><h2 id="space-title">我的空間</h2><button type="button" data-close aria-label="關閉">×</button></header>
     <section class="weekly-card" aria-labelledby="weekly-title">

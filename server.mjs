@@ -2,7 +2,7 @@
 import { readFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
-import { chat, ChatError, identifier, openSession, updatePartner } from './chat/session.mjs'
+import { chat, ChatError, identifier, openSession, registerRoom, updatePartner } from './chat/session.mjs'
 import { gemmaReply, workersCredentials } from './chat/workers-ai.mjs'
 import { cognitoAuth } from './chat/cognito.mjs'
 import { roomStore } from './chat/accounts.mjs'
@@ -56,9 +56,33 @@ async function api(request, path, { store: database, delay, portraits, generateR
     throw new ChatError(401, '登入狀態已變更，請重新開啟聊天室。')
   }
   if (identity && method !== 'GET') auth.checkOrigin(request)
-  const accountRoom = identity && await database.read(identity.account, 'ROOM')
-  if (identity && !accountRoom) throw new ChatError(409, '請先連結聊天室。')
+  const primary = identity && await database.read(identity.account, 'ROOM')
+  if (identity && !primary) throw new ChatError(409, '請先連結聊天室。')
   const store = roomStore(database, identity?.account)
+  const selected = new URL(request.url, 'http://localhost').searchParams.get('room')
+  const accountRoom = primary && (selected === null ? primary : identifier(selected))
+  const getRooms = async () => [primary, ...((await store.read(primary, 'SESSION'))?.rooms ?? [])]
+  if (primary && path === '/api/rooms') {
+    const rooms = await getRooms()
+    if (method === 'GET') {
+      return { primary, rooms: await Promise.all(rooms.map(async id => {
+        const session = await store.read(id, 'SESSION')
+        return { id, partner: session.partner, portrait: session.portrait, last: session.messages.at(-1)?.text }
+      })) }
+    }
+    if (method === 'POST') {
+      const { id, partner } = await readBody(request)
+      const room = identifier(id)
+      if (room === primary) throw new ChatError(409, '請使用新的聊天室識別碼。')
+      if (rooms.length >= 30 && !rooms.includes(room)) throw new ChatError(409, '最多可建立 30 個聊天室。')
+      await openSession(store, room, { partner })
+      await registerRoom(store, primary, room)
+      return { id: room }
+    }
+  }
+  if (primary && accountRoom !== primary && !(await getRooms()).includes(accountRoom)) {
+    throw new ChatError(404, '找不到聊天室。')
+  }
   if (path === '/api/shares' || path.startsWith('/api/shares/')) {
     if (!identity) throw new ChatError(401, '請先登入分享對話。')
     if (!shares) throw new ChatError(503, '分享功能尚未啟用。')
@@ -71,7 +95,14 @@ async function api(request, path, { store: database, delay, portraits, generateR
     const preview = method === 'GET' && path.startsWith('/api/shares/preview/')
     if (!preview && !(method === 'POST' && path === '/api/shares')) throw new ChatError(404, '找不到頁面。')
     const id = identifier(preview ? path.slice('/api/shares/preview/'.length) : (await readBody(request)).requestId)
-    const turn = await store.read(accountRoom, 'TURN#' + id)
+    let turn = await store.read(accountRoom, 'TURN#' + id)
+    if (preview && !turn) {
+      for (const room of await getRooms()) {
+        if (room === accountRoom) continue
+        turn = await store.read(room, 'TURN#' + id)
+        if (turn) break
+      }
+    }
     if (!turn) throw new ChatError(404, '找不到這一輪對話。')
     if (preview) return { text: turn.text, reply: turn.reply, link: await shares.current(identity.account, id) }
     return { link: await shares.create(identity.account, id, turn) }
