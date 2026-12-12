@@ -651,13 +651,53 @@ test('HTTP：伺服器重啟後仍可取得排程', async t => {
 })
 
 // T13: Prevent unsafe distributed SQLite mode
-test('HTTP：禁止在 DynamoDB 模式啟用本機排程', async () => {
+test('HTTP：DynamoDB 排程必須設定獨立資料表', async () => {
 
   await assert.rejects(
     () => createApp({
       DYNAMODB_TABLE: 'example-table',
       ONLYYOU_SCHEDULE_ENABLED: '1'
     }),
-    /DynamoDB 雲端排程模組尚未完成/
+    /ONLYYOU_SCHEDULE_TABLE/
+  )
+})
+
+
+// T14: Prevent using the existing chat table
+
+test('HTTP：禁止使用聊天資料表儲存排程', async () => {
+  await assert.rejects(
+    () => createApp({
+      DYNAMODB_TABLE: 'example-chat',
+      ONLYYOU_SCHEDULE_TABLE: 'example-chat',
+      ONLYYOU_SCHEDULE_ENABLED: '1'
+    }),
+    /獨立的 DynamoDB 資料表/
+  )
+})
+
+// T15: Prevent using the existing sharing table
+
+test('HTTP：禁止使用分享資料表儲存排程', async () => {
+  await assert.rejects(
+    () => createApp({
+      DYNAMODB_TABLE: 'example-chat',
+      ONLYYOU_SHARE_TABLE: 'example-share',
+      ONLYYOU_SCHEDULE_TABLE: 'example-share',
+      ONLYYOU_SCHEDULE_ENABLED: '1'
+    }),
+    /獨立的 DynamoDB 資料表/
+  )
+})
+
+// T16: Require a consistent DynamoDB configuration
+
+test('HTTP：禁止混用本機聊天與 DynamoDB 排程設定', async () => {
+  await assert.rejects(
+    () => createApp({
+      ONLYYOU_SCHEDULE_TABLE: 'example-schedule',
+      ONLYYOU_SCHEDULE_ENABLED: '1'
+    }),
+    /DYNAMODB_TABLE/
   )
 })

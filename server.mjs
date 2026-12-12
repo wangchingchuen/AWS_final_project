@@ -162,11 +162,25 @@ async function api(request, path, { store: database, delay, portraits, generateR
 
 export async function createApp(env = process.env, { portraits, fetchModel, auth, weekly, shares } = {}) {
 
-  // Member 4: opt-in local scheduling; distributed storage is not ready yet.
+  // Member 4: opt-in SQLite or DynamoDB scheduling.
   const scheduleEnabled = env.ONLYYOU_SCHEDULE_ENABLED === '1'
+  const scheduleTable = env.ONLYYOU_SCHEDULE_TABLE?.trim()
 
   if (scheduleEnabled && env.DYNAMODB_TABLE) {
-    throw Error('DynamoDB 雲端排程模組尚未完成，請勿在 AWS 模式啟用 SQLite 排程。')
+    if (!scheduleTable) {
+      throw Error('DynamoDB 排程需要設定 ONLYYOU_SCHEDULE_TABLE。')
+    }
+
+    if (
+      scheduleTable === env.DYNAMODB_TABLE ||
+      scheduleTable === env.ONLYYOU_SHARE_TABLE
+    ) {
+      throw Error('排程必須使用獨立的 DynamoDB 資料表。')
+    }
+  }
+
+  if (scheduleEnabled && scheduleTable && !env.DYNAMODB_TABLE) {
+    throw Error('DynamoDB 排程需要設定 DYNAMODB_TABLE。')
   }
 
   if (env.DYNAMODB_ENDPOINT && !env.DYNAMODB_TABLE) throw Error('請設定 DYNAMODB_TABLE。')
@@ -203,24 +217,59 @@ export async function createApp(env = process.env, { portraits, fetchModel, auth
   let scheduleWorker
 
   if (scheduleEnabled) {
-    const { ScheduleStore } = await import('./chat/schedule-store.mjs')
-    const { ScheduleWorker } = await import('./chat/schedule-worker.mjs')
 
-    scheduleStore = new ScheduleStore(
-      env.ONLYYOU_SCHEDULE_DB_PATH ?? './onlyyou-schedule.sqlite'
-    )
+    if (env.DYNAMODB_TABLE) {
 
-    try {
-      scheduleWorker = new ScheduleWorker(scheduleStore, 1000)
-    } catch (error) {
-      scheduleStore.close()
-      throw error
+      // AWS mode: EventBridge and Lambda execute scheduled jobs.
+      const { DynamoScheduleStore } =
+        await import('./chat/schedule-dynamo.mjs')
+
+      const { dynamoClient } =
+        await import('./chat/dynamo.mjs')
+
+      scheduleStore = new DynamoScheduleStore(
+        scheduleTable,
+        dynamoClient(env)
+      )
+
+      services.scheduleStore = scheduleStore
+      services.scheduleWorker = scheduleStore
+
+      console.log(
+        '[Schedule] DynamoDB scheduling enabled'
+      )
+
+    } else {
+
+      // Local mode: SQLite and background worker.
+      const { ScheduleStore } =
+        await import('./chat/schedule-store.mjs')
+
+      const { ScheduleWorker } =
+        await import('./chat/schedule-worker.mjs')
+
+      scheduleStore = new ScheduleStore(
+        env.ONLYYOU_SCHEDULE_DB_PATH ??
+        './onlyyou-schedule.sqlite'
+      )
+
+      try {
+        scheduleWorker = new ScheduleWorker(
+          scheduleStore,
+          1000
+        )
+      } catch (error) {
+        scheduleStore.close()
+        throw error
+      }
+
+      services.scheduleStore = scheduleStore
+      services.scheduleWorker = scheduleWorker
+
+      console.log(
+        '[Schedule] Backend scheduling enabled'
+      )
     }
-
-    services.scheduleStore = scheduleStore
-    services.scheduleWorker = scheduleWorker
-
-    console.log('[Schedule] Backend scheduling enabled')
   }
 
   // Keep target connections open longer than the ALB's 60-second idle timeout.
