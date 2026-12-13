@@ -1,11 +1,11 @@
 # 組員 3｜AI 合照與非同步效能
 
-組員 3 維護 AI 雙人合照、可下載合照卡，以及同步／非同步處理的第三個實驗。正式站的同步合照由使用者完成操作驗收；本機以 Locust 比較無生圖、同步合照與模擬背景工作。真正的 AWS SQS、Worker 和成本實測仍需測試資源，不能將本機數字當成雲端結果。更新日期：2026-12-13。
+組員 3 維護 AI 雙人合照、可下載合照卡，以及同步／非同步處理的第三個實驗。正式站的同步合照由使用者完成操作驗收；本機以 Locust 比較無生圖、同步合照與模擬背景工作。AWS 測試主佇列、DLQ、合照儲存桶及測試資料表已建立；測試部署、Worker 與雲端實測仍待完成。本機數字不能當成雲端結果。更新日期：2026-12-13。
 
 | 交付項目 | 現況 | 驗收方式 |
 |---|---|---|
 | 真人與 Q 版雙人合照、下載原圖與合照卡 | 正式站同步合照可生成；團隊測試站曾生成兩種樣式。 | 實際操作兩種樣式並下載圖片。 |
-| SQS 非同步合照程式 | App 提交／查詢、Worker、S3 輸入／結果與 DLQ 重試邏輯已備妥；AWS 資源與部署未完成。 | 本機測試 17/17 通過；AWS 驗收依下文流程執行。 |
+| SQS 非同步合照程式 | App 提交／查詢、Worker、S3 輸入／結果與 DLQ 重試邏輯已備妥；團隊 Learner Lab 已建立主佇列、DLQ、合照儲存桶及測試資料表。 | 本機測試 17/17 通過；測試部署、Worker 與 AWS 端到端驗收仍待完成。 |
 | 第三個實驗：有／無生圖、同步／非同步 | 已完成九輪本機模擬 Locust 預跑與高負載校準；AWS 實測待完成。 | 下表有聊天 p95、圖片提交／完成時間、錯誤與原始 CSV。 |
 | 成本與地區對照 | Cloudflare 免費額度與每張模型用量已有公開單價估算；實際帳單和台灣／美東延遲待測。 | 共用 Cloudflare Usage、AWS 計費資料與兩地量測。 |
 
@@ -36,7 +36,7 @@
 | 計畫項目 | 已有證據 | 尚待交付 |
 |---|---|---|
 | 同步 AI 合照、真人與 Q 版 | 使用者已在正式站生成合照；團隊測試站曾各生成一張 1024×768 真實合照，原圖 WebP 和合照卡 PNG 可下載。 | 功能已驗收；正式站耗時和錯誤率尚未作多人測量。 |
-| SQS 非同步合照 | App 提交／查詢、Worker、S3 與 DLQ 程式在 `codex/async-couple-photo`；Node 24 的 8 個測試檔共 17/17 通過。 | AWS 端到端待測；2026-12-13 團隊帳號未列出合照 queue，測試站也未顯示 `asyncEnabled:true`。 |
+| SQS 非同步合照 | App 提交／查詢、Worker、S3 與 DLQ 程式在 `codex/async-couple-photo`；Node 24 的 8 個測試檔共 17/17 通過。測試主佇列、DLQ、合照儲存桶與資料表已建立。[CloudShell 建置輸出](evidence/member3-aws-2026-12-13/resource-setup.txt) | 測試 App／Worker 與 AWS 端到端待完成；測試站尚未顯示 `asyncEnabled:true`。 |
 | 第三個實驗：聊天 p95 與合照完成時間 | 已完成上方九輪本機模擬預跑。 | 隔離 AWS 測試站的 N／S／A 九輪 Locust、SQS 指標及雲端成本待測；不能把本機結果寫成 AWS 結論。 |
 | 老師的有／無生圖與地區問題 | 已計算免費額度下的理論張數，規劃同聊天量的 N／S／A 對照及台灣／美東小樣本測量。 | 共用 Cloudflare 實際 Usage、AWS 帳單和跨地區延遲待蒐集。 |
 
@@ -44,9 +44,11 @@
 
 只在專用測試環境做停 Worker 或 DLQ 注入；正式站已有可用的同步合照，這些故障測試不在正式站執行。CloudShell 只用 AWS CLI，不需要 clone 整個專案。測試 App 與 Worker 應指向同一個測試 DynamoDB 表、S3 bucket 和 SQS 主 queue，與正式資料分開。
 
-**2026-12-13 前置條件實查：** 使用者在團隊 CloudShell 執行 `aws sts get-caller-identity --query Account --output text` 得到 `637423242670`；`aws sqs list-queues --queue-name-prefix onlyyou-couple --region us-east-1` 無輸出。本機對團隊測試站 `http://3.87.93.2:8000/api/couple/status` 的唯讀查詢得到 `{"enabled":true}`，未有 `asyncEnabled:true`。因此目前不能產生 AWS SQS／DLQ 實測結果；須先完成測試資源與測試 App／Worker 部署。這不影響使用者已在正式站驗收的同步合照。
+**2026-12-13 資源建立結果：** 使用者在團隊帳號 `637423242670` 的 CloudShell 建立 `onlyyou-couple-jobs-m3`、`onlyyou-couple-dlq-m3`、私人儲存桶 `onlyyou-couple-637423242670-us-east-1` 及測試表 `OnlyYouChatMember3Test`。[使用者提供的 AWS CLI 建置輸出](evidence/member3-aws-2026-12-13/resource-setup.txt)確認 S3 四項公開存取封鎖、測試表 `ACTIVE` 且主鍵為字串 `pk`／`sk`、主佇列 120 秒可見性逾時及指向 DLQ 的三次接收重送規則。此輸出只證明資源設定，不代表 App／Worker 已使用它們。本機重新查團隊測試站 `http://3.87.93.2:8000/api/couple/status`，仍只得到 `{"enabled":true}`，未有 `asyncEnabled:true`。
 
-1. **先核對環境（唯讀）。** 在團隊 Learner Lab CloudShell 執行 `aws sts get-caller-identity --query Account --output text`，確認是 `637423242670`；確認區域 `us-east-1`。以 `aws sqs list-queues --queue-name-prefix onlyyou-couple --region us-east-1` 查主 queue 與 DLQ。記錄 App／Worker Git SHA、EC2 規格、queue 名稱、bucket 名稱與測試開始時間。先確認測試站已部署此分支的非同步程式；正式站只有同步合照可用，不能直接測 SQS。若資源尚不存在，先審查 `scripts/setup-couple-aws.sh`，再依團隊部署流程建立。該腳本預設會操作 `OnlyYouChat` 的 TTL，測試環境須明確指定自己的 `DYNAMODB_TABLE`，並先核對腳本對指定 bucket 的存取與生命週期設定；不要直接對正式資料執行。
+**隔離實驗準備：** 已寫好 [AWS 模擬服務入口](../scripts/experiment-aws.mjs)與 [Locust 執行器](../scripts/run-member3-aws.py)，固定只接受上述組員 3 的 DynamoDB 表、S3 桶與 SQS 佇列。它使用真正的 AWS 排隊、狀態及儲存，聊天、肖像與合照輸出為模擬資料，不會讀 Cloudflare Token 或呼叫模型。程式尚未部署或跑過 AWS，因此此段不算實測證據。預定放在閒置的 `onlyyou-locust` t3.small，與既有 `onlyyou-web` 驗收入口和正式 ASG 分開；同一台機器兼任 App、Worker 與 Locust，最後結果需註明同機負載限制。
+
+1. **核對現有資源（唯讀）。** 在團隊 Learner Lab CloudShell 確認帳號 `637423242670` 和區域 `us-east-1`，使用 `aws sqs get-queue-url --queue-name onlyyou-couple-jobs-m3 --region us-east-1` 取得主佇列 URL。記錄 App／Worker Git SHA、EC2 規格、bucket、測試表與測試開始時間。上述資源已建立，無須再執行預設名稱不同且會操作 DynamoDB TTL 的 `scripts/setup-couple-aws.sh`。先確認測試站已部署此分支的非同步程式；正式站只有同步合照可用，不能直接測 SQS。
 2. **核對服務設定。** 測試 App 的 `GET /api/couple/status` 應回傳 `enabled:true`、`asyncEnabled:true`。第一次驗證設 `ONLYYOU_COUPLE_PROVIDER=mock` 與 `MOCK_COUPLE_DELAY_MS=5000`，避免消耗 Cloudflare 額度。Worker 的日誌應顯示服務在運作，SQS 主 queue 的 `RedrivePolicy` 應指向測試 DLQ、`maxReceiveCount=3`；S3 bucket 應封鎖公開存取。若 `asyncEnabled` 不為 true，先停在這一步。
    取得主 queue URL 後，可用 `aws sqs get-queue-attributes --queue-url "$ONLYYOU_COUPLE_QUEUE_URL" --attribute-names All --region us-east-1` 檢查重試規則與 `ApproximateNumberOfMessages`、`ApproximateNumberOfMessagesNotVisible`。測試 Worker 所在機器才執行 `node scripts/couple-worker.mjs`；CloudShell 僅查 AWS 狀態。
 3. **驗證排隊。** 在**測試 Worker**暫停服務，使用已有角色肖像的測試聊天室，上傳授權的示範照片並送出一筆 Q 版合照。瀏覽器網路面板應看到 `POST /api/couple/jobs` 立即回傳 `id` 和 `queued`；`GET /api/couple/jobs/{id}` 應仍是 `queued`。記下 job ID 和提交時間。SQS 主 queue 的可見訊息數應增加；此時不能宣稱圖片已完成。
@@ -118,7 +120,7 @@
 
 ## 實測證據清單
 
-- [ ] SQS 前置條件、測試帳號與資源名稱（不記錄 Token、密碼、原始照片）。
+- [x] SQS／S3／測試表建置輸出、測試帳號與資源名稱（不記錄 Token、密碼、原始照片）。
 - [ ] 一筆排隊→完成的 job ID、時間戳、API 狀態、圖片下載與 S3 檢查。
 - [ ] DLQ 重試規則與隔離測試的截圖或 CLI 輸出。
 - [ ] 九輪 Locust CSV、CloudWatch／SQS 圖與各輪 App／Worker 配置。

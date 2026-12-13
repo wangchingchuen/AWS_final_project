@@ -1,0 +1,28 @@
+2026-12-13，組員 3 提供的團隊 Learner Lab CloudShell 建置結果。
+來源：使用者在本次對話貼出的 AWS CLI 輸出；此檔未重新向 AWS 查詢。
+
+AWS account: 637423242670
+Region: us-east-1
+DYNAMODB_TABLE=OnlyYouChatMember3Test
+ONLYYOU_COUPLE_BUCKET=onlyyou-couple-637423242670-us-east-1
+ONLYYOU_COUPLE_QUEUE_URL=https://sqs.us-east-1.amazonaws.com/637423242670/onlyyou-couple-jobs-m3
+ONLYYOU_COUPLE_DLQ_URL=https://sqs.us-east-1.amazonaws.com/637423242670/onlyyou-couple-dlq-m3
+
+S3 public access block:
+  BlockPublicAcls=true
+  IgnorePublicAcls=true
+  BlockPublicPolicy=true
+  RestrictPublicBuckets=true
+
+DynamoDB table:
+  Status=ACTIVE
+  Partition key=pk (S)
+  Sort key=sk (S)
+
+SQS main queue:
+  VisibilityTimeout=120
+  ReceiveMessageWaitTimeSeconds=20
+  RedrivePolicy.deadLetterTargetArn=arn:aws:sqs:us-east-1:637423242670:onlyyou-couple-dlq-m3
+  RedrivePolicy.maxReceiveCount=3
+
+尚未在此紀錄驗證 App/Worker 權限、任務完成、DLQ 收件或效能。
