@@ -146,7 +146,7 @@ curl -fsS http://127.0.0.1:8000/health
 
 ### SQS 非同步合照
 
-建置順序、App 與獨立 Worker 的環境變數、權限與驗收指令見[組員 3 的合照文件](../../docs/member3-couple.md)。完成設定後，頁面改用提交工作、輪詢進度及下載結果；保留同步 `/api/couple` 供第三個實驗對照。切換到 `ONLYYOU_COUPLE_PROVIDER=mock` 時，生圖輸出是固定延遲的模擬圖，不能用作功能展示。
+程式碼含[專用 S3、SQS 與 DLQ 建置腳本](../../scripts/setup-couple-aws.sh)及[Worker 服務設定](onlyyou-couple-worker.service)。先核對團隊帳號、現有資源與執行角色權限，再建置缺少的資源；App 與 Worker 都需設定 `ONLYYOU_COUPLE_BUCKET`、`ONLYYOU_COUPLE_QUEUE_URL`、`DYNAMODB_TABLE`，Worker 還需原有肖像桶與 Cloudflare Parameter Store 設定。完成後，頁面改用提交工作、輪詢進度及下載結果；保留同步 `/api/couple` 供第三個實驗對照。切換到 `ONLYYOU_COUPLE_PROVIDER=mock` 時，生圖輸出是固定延遲的模擬圖，不能用作功能展示。
 
 ## Cloudflare 對話
 

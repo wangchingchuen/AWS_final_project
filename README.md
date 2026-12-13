@@ -92,7 +92,7 @@ flowchart LR
 - App 由 EC2 Auto Scaling Group 跨可用區執行，外部會話寫入 DynamoDB。ALB 以 /health 檢查服務。靜態檔可移至 S3，維持同源 API 路徑。
 - ALB security group 限制 CloudFront origin-facing prefix list，並在 ALB listener 驗證 CloudFront 的自訂來源標頭，以區分不同 distribution。App 在 8000 僅允許 ALB security group。Worker 不開入站，主動拉 SQS，各角色使用獨立 IAM 權限。
 - 私有子網使用 S3 與 DynamoDB Gateway Endpoints。完整實驗架構依提案規劃每個 AZ 配置 NAT Gateway。NAT 按運行時間與處理流量計費，費率與預算應以實驗區域和 Learner Lab 為準。[AWS NAT Gateway 定價](https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateway-pricing.html)
-- 壓測使用兩秒模擬聊天回覆。AI 合照提供同步 API 與 SQS 背景工作程式；佇列、Worker EC2 與雲端實測依[組員 3 建置與實驗說明](docs/member3-couple.md)執行。EventBridge 雲端排程和多 Region 備援仍待實作。
+- 壓測使用兩秒模擬聊天回覆。AI 合照提供同步 API 與 SQS 背景工作程式；佇列、Worker EC2 與雲端實測仍待執行。EventBridge 雲端排程和多 Region 備援仍待實作。
 
 ### 實驗設計
 
@@ -104,7 +104,7 @@ flowchart LR
 
 - **聊天擴展性已實測。** 六輪 Locust 測試涵蓋固定兩台與允許擴容兩組，各跑 10／50／100 人。CloudWatch 與 ASG Activity 記錄到健康主機數由 2 台增至 3 台。在 100 人、兩秒模擬回覆下，兩組的 p95 都是 2.10 秒，吞吐量都是 33.07 req/s。
 - **會話容錯已實測。** 確認一台 EC2 停機後，另一台成功接續 60 輪新對話。全程 72 輪已確認對話均可讀回。 [雙 AZ 容錯紀錄](docs/member2-chat.md#aws-雙-az-容錯實測)
-- **合照效能與成本**的同步／非同步程式和模擬生圖模式已備妥；AWS Worker、混合負載及成本仍待實測，見[組員 3 實驗流程](docs/member3-couple.md#第三個實驗同步與非同步合照)。
+- **合照效能與成本**的同步／非同步程式和模擬生圖模式已備妥；AWS Worker、混合負載及成本仍待實測。
 
 ### Learner Lab 待確認與替代方案
 
