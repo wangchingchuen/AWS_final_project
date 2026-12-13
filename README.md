@@ -27,6 +27,7 @@ npm.cmd start
 
 - [server.mjs](server.mjs) 提供靜態頁面、健康檢查、聊天與會話 API。本機設定伺服器環境變數 `CLOUDFLARE_ACCOUNT_ID` 和 `CLOUDFLARE_API_TOKEN` 後，重新啟動即可使用 Gemma；合照還需要 `ONLYYOU_PORTRAIT_BUCKET` 和可讀取肖像的 AWS 憑證。無憑證時預設使用模擬聊天。壓測時可設定 `ONLYYOU_CHAT_PROVIDER=mock`，並用 `MOCK_CHAT_DELAY_MS` 調整模擬延遲。
 - [組員 2 聊天與資料](docs/member2-chat.md) 包含 DynamoDB 資料設計、本機建表、雙程序容錯驗收及與組員 1 的整合步驟。
+- [組員 3 AI 合照與非同步效能](docs/member3-chat.md) 包含真人／Q 版合照、SQS 驗收步驟、Locust 本機對照結果與成本估算；原始 CSV 在文件連結的 `docs/evidence/`。
 - [public/](public/) 包含聊天介面、粉色響應式版面、原創示範肖像和瀏覽器互動。
 
 ## EC2 部署
@@ -100,11 +101,11 @@ flowchart LR
 |---|---|---|
 | 聊天擴展性 | Locust 分別以 10、50、100 位虛擬使用者請求 /api/chat，每組使用同樣的兩秒 Mock Bedrock，比較固定 EC2 與 ASG | Locust p95 及錯誤率，配合 CloudWatch EC2 實例數時間線 |
 | 會話容錯 | 兩個 AZ 各有健康 App，持續對話時停止其中一台實例，透過 ALB 繼續發送與讀取會話 | 故障期間請求錯誤率、恢復時間、已確認寫入訊息的保存率，保留 ALB target 健康狀態截圖 |
-| 合照效能與成本 | 同一模型、輸入量及聊天／合照比例下，比較同步生成與 SQS + EC2 Worker | 聊天 p95、從提交到完成的圖片時間、實驗期間 EC2 與 SQS 成本 / 成功合照數，另記模型費用 |
+| 合照效能與成本（組員 3） | 相同聊天流量下，比較無生圖、同步生成與 SQS + EC2 Worker；生圖組使用相同模型、輸入量與合照比例 | 聊天 p95、提交及完整圖片完成時間、成功率、佇列積壓、EC2／SQS 成本及模型用量。[組員 3 實驗紀錄](docs/member3-chat.md) |
 
 - **聊天擴展性已實測。** 六輪 Locust 測試涵蓋固定兩台與允許擴容兩組，各跑 10／50／100 人。CloudWatch 與 ASG Activity 記錄到健康主機數由 2 台增至 3 台。在 100 人、兩秒模擬回覆下，兩組的 p95 都是 2.10 秒，吞吐量都是 33.07 req/s。
 - **會話容錯已實測。** 確認一台 EC2 停機後，另一台成功接續 60 輪新對話。全程 72 輪已確認對話均可讀回。 [雙 AZ 容錯紀錄](docs/member2-chat.md#aws-雙-az-容錯實測)
-- **合照效能與成本**的同步／非同步程式和模擬生圖模式已備妥；AWS Worker、混合負載及成本仍待實測。
+- **組員 3 合照效能本機預跑已完成。** 九輪 Locust 模擬測試的聊天 p95 約 2.0–2.1 秒；高負載校準輪的同步合照成功 11/12 張（1 次 HTTP 429），非同步本機佇列在停止送新工作後完成 12/12 張，完整圖片完成 p95 為 20 秒。[詳細紀錄](docs/member3-chat.md#本機-locust-對照實測) · [九輪原始摘要](docs/evidence/member3-local-2026-12-13/initial/summary.json) · [高負載校準摘要](docs/evidence/member3-local-2026-12-13/calibrated/summary.json)。本機使用記憶體佇列，**不是 AWS SQS 效能或成本實測**。2026-12-13 團隊帳號尚未列出合照 SQS 佇列，測試站也未啟用非同步 API；AWS Worker、混合負載和實際成本仍待驗收。
 
 ### Learner Lab 待確認與替代方案
 

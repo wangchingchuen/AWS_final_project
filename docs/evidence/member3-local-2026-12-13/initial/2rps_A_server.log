@@ -1,0 +1,14 @@
+{"mode":"A","port":8765,"pid":10531,"ready":true}
+{"mode":"A","queue":0,"peakQueue":0,"completed":0,"failed":0}
+{"mode":"A","queue":0,"peakQueue":0,"completed":0,"failed":0}
+{"mode":"A","queue":0,"peakQueue":0,"completed":0,"failed":0}
+{"mode":"A","queue":0,"peakQueue":1,"completed":0,"failed":0}
+{"mode":"A","queue":0,"peakQueue":1,"completed":1,"failed":0}
+{"mode":"A","queue":0,"peakQueue":1,"completed":1,"failed":0}
+{"mode":"A","queue":0,"peakQueue":1,"completed":2,"failed":0}
+{"mode":"A","queue":0,"peakQueue":1,"completed":2,"failed":0}
+{"mode":"A","queue":0,"peakQueue":1,"completed":2,"failed":0}
+{"mode":"A","queue":0,"peakQueue":1,"completed":2,"failed":0}
+{"mode":"A","queue":0,"peakQueue":1,"completed":2,"failed":0}
+{"mode":"A","queue":0,"peakQueue":1,"completed":3,"failed":0}
+{"mode":"A","queue":0,"peakQueue":1,"completed":3,"failed":0,"stopped":true}

@@ -1,20 +1,50 @@
-# Member 3｜合照與非同步處理實驗紀錄
+# 組員 3｜AI 合照與非同步效能
 
-更新日期：2026-12-13。此檔分開記錄「已確認的功能」、「可重現的實驗設計」與「尚待填入的測量結果」；空白欄位不代表實驗通過。
+組員 3 維護 AI 雙人合照、可下載合照卡，以及同步／非同步處理的第三個實驗。正式站的同步合照由使用者完成操作驗收；本機以 Locust 比較無生圖、同步合照與模擬背景工作。真正的 AWS SQS、Worker 和成本實測仍需測試資源，不能將本機數字當成雲端結果。更新日期：2026-12-13。
 
-## 目前已知結果與待測項目
-
-| 項目 | 目前可確認的事實 | 證據／限制 |
+| 交付項目 | 現況 | 驗收方式 |
 |---|---|---|
-| 同步 AI 合照 | 使用者已在正式站操作並確認可以生成合照。 | 使用者回報；目前沒有記錄正式站的生成耗時、錯誤率與帳單數字。 |
-| 真人與 Q 版 | 先前在團隊測試站各生成過一張 1024×768 真實合照；原圖 WebP 和合照卡 PNG 可下載。 | 功能驗收，不是多人負載實驗。 |
-| SQS 非同步合照 | 提交、查詢、Worker、S3 與 DLQ 的程式已在 `codex/async-couple-photo` 分支；AWS 端到端尚未測量。 | 需要測試環境的 queue、bucket、Worker 與 App 設定。 |
-| 本機程式驗證 | 2026-12-13 使用 Node 24 執行 8 個測試檔，17 項通過、0 項失敗。 | 涵蓋模擬合照與 Worker 邏輯；不代表真實 AWS 效能或帳單結果。 |
-| 第三個實驗 | 聊天 p95、合照完成時間、成功率與成本尚未取得。 | 下方表格保留待測欄位；不可把預期值寫成結果。 |
+| 真人與 Q 版雙人合照、下載原圖與合照卡 | 正式站同步合照可生成；團隊測試站曾生成兩種樣式。 | 實際操作兩種樣式並下載圖片。 |
+| SQS 非同步合照程式 | App 提交／查詢、Worker、S3 輸入／結果與 DLQ 重試邏輯已備妥；AWS 資源與部署未完成。 | 本機測試 17/17 通過；AWS 驗收依下文流程執行。 |
+| 第三個實驗：有／無生圖、同步／非同步 | 已完成九輪本機模擬 Locust 預跑與高負載校準；AWS 實測待完成。 | 下表有聊天 p95、圖片提交／完成時間、錯誤與原始 CSV。 |
+| 成本與地區對照 | Cloudflare 免費額度與每張模型用量已有公開單價估算；實際帳單和台灣／美東延遲待測。 | 共用 Cloudflare Usage、AWS 計費資料與兩地量測。 |
+
+## 本機 Locust 對照實測
+
+**2026-12-13 本機預跑完成。** Node 24.22.3、Locust 2.48.0，App 綁定 `127.0.0.1`，聊天固定模擬延遲 2 秒，合照固定模擬延遲 5 秒。N 關閉生圖；S 在 App 同步處理；A 使用**記憶體佇列與單一模擬 Worker**，不是 AWS SQS。每輪送流量 60 秒，使用新的本機 SQLite 記憶體資料庫和合成圖片。低、中負載取自[九輪原始摘要](evidence/member3-local-2026-12-13/initial/summary.json)；高負載因初輪聊天速率低於目標 5% 範圍而校準重跑，取自[校準摘要](evidence/member3-local-2026-12-13/calibrated/summary.json)。測試時 App 基底版本為 `e32f2f6`，本機壓測腳本為未提交工作檔。
+
+| 目標聊天 RPS | 模式 | 聊天筆數／失敗 | 聊天 p95 | 合照提交／成功 | 提交 p95 | 圖片完成 p95 | 等候佇列峰值 |
+|---:|---|---:|---:|---:|---:|---:|---:|
+| 2 | N | 116／0 | 2003 ms | — | — | — | — |
+| 2 | S | 116／0 | 2002 ms | 3／3 | 5196 ms | 5196 ms | — |
+| 2 | A | 116／0 | 2003 ms | 3／3 | 14 ms | 5600 ms | 1 |
+| 5 | N | 285／0 | 2001 ms | — | — | — | — |
+| 5 | S | 284／0 | 2001 ms | 6／6 | 5100 ms | 5100 ms | — |
+| 5 | A | 284／0 | 2100 ms | 6／6 | 2 ms | 13705 ms | 2 |
+| 10 | N | 587／0 | 2002 ms | — | — | — | — |
+| 10 | S | 584／0 | 2002 ms | 12／11，1 次 HTTP 429 | 5162 ms | 5162 ms | — |
+| 10 | A | 605／0 | 2000 ms | 12／12，含停止送新工作後完成的 3 張 | 5 ms | 20000 ms | 3 |
+
+高負載同步組的失敗是程式同時最多處理 3 張合照所回的 [HTTP 429 紀錄](evidence/member3-local-2026-12-13/calibrated/10rps_S_failures.csv)。高負載 A 組啟用 Locust `--stop-timeout 60`，使已開始的合照輪詢到完成；因此該輪聊天筆數包含停止送新工作後的回覆，不能直接以 605÷60 當作實際 RPS。此表報告每個 API 的 p95，不使用 Locust 的 Aggregated p95。[低負載 CSV](evidence/member3-local-2026-12-13/initial/2rps_A_stats.csv) · [中負載 CSV](evidence/member3-local-2026-12-13/initial/5rps_A_stats.csv) · [高負載 CSV](evidence/member3-local-2026-12-13/calibrated/10rps_A_stats.csv)
+
+**本機觀察：** 三組聊天 p95 都約 2.0–2.1 秒，尚無證據顯示非同步明顯改善聊天延遲。A 的提交 API 比 S 快，但單一 Worker 排隊使完整圖片完成時間較長。這批每輪僅 3–12 張合照、未按雲端計畫暖機或持續 5–12 分鐘；圖片 p95 只供預跑檢查。記憶體佇列沒有 SQS 網路和 AWS 計費，不能推算雲端成本。
+
+在專案根目錄重跑本機預跑時，先確認 Node.js 24 與 `uv` 已安裝，第一次執行 `uvx --from locust locust --version` 取得 Locust。之後執行 `python3 scripts/run-member3-local.py --node /你的/Node24/路徑 --duration 60`。腳本固定只向 `127.0.0.1:8765` 發流量，CSV、錯誤與 Worker 日誌會寫入當天的 `docs/evidence/member3-local-日期/initial/`；每輪重建本機測試 App。
+
+## 對照原計畫｜組員 3 還缺什麼
+
+| 計畫項目 | 已有證據 | 尚待交付 |
+|---|---|---|
+| 同步 AI 合照、真人與 Q 版 | 使用者已在正式站生成合照；團隊測試站曾各生成一張 1024×768 真實合照，原圖 WebP 和合照卡 PNG 可下載。 | 功能已驗收；正式站耗時和錯誤率尚未作多人測量。 |
+| SQS 非同步合照 | App 提交／查詢、Worker、S3 與 DLQ 程式在 `codex/async-couple-photo`；Node 24 的 8 個測試檔共 17/17 通過。 | AWS 端到端待測；2026-12-13 團隊帳號未列出合照 queue，測試站也未顯示 `asyncEnabled:true`。 |
+| 第三個實驗：聊天 p95 與合照完成時間 | 已完成上方九輪本機模擬預跑。 | 隔離 AWS 測試站的 N／S／A 九輪 Locust、SQS 指標及雲端成本待測；不能把本機結果寫成 AWS 結論。 |
+| 老師的有／無生圖與地區問題 | 已計算免費額度下的理論張數，規劃同聊天量的 N／S／A 對照及台灣／美東小樣本測量。 | 共用 Cloudflare 實際 Usage、AWS 帳單和跨地區延遲待蒐集。 |
 
 ## 一、SQS 非同步合照：逐步驗收
 
 只在專用測試環境做停 Worker 或 DLQ 注入；正式站已有可用的同步合照，這些故障測試不在正式站執行。CloudShell 只用 AWS CLI，不需要 clone 整個專案。測試 App 與 Worker 應指向同一個測試 DynamoDB 表、S3 bucket 和 SQS 主 queue，與正式資料分開。
+
+**2026-12-13 前置條件實查：** 使用者在團隊 CloudShell 執行 `aws sts get-caller-identity --query Account --output text` 得到 `637423242670`；`aws sqs list-queues --queue-name-prefix onlyyou-couple --region us-east-1` 無輸出。本機對團隊測試站 `http://3.87.93.2:8000/api/couple/status` 的唯讀查詢得到 `{"enabled":true}`，未有 `asyncEnabled:true`。因此目前不能產生 AWS SQS／DLQ 實測結果；須先完成測試資源與測試 App／Worker 部署。這不影響使用者已在正式站驗收的同步合照。
 
 1. **先核對環境（唯讀）。** 在團隊 Learner Lab CloudShell 執行 `aws sts get-caller-identity --query Account --output text`，確認是 `637423242670`；確認區域 `us-east-1`。以 `aws sqs list-queues --queue-name-prefix onlyyou-couple --region us-east-1` 查主 queue 與 DLQ。記錄 App／Worker Git SHA、EC2 規格、queue 名稱、bucket 名稱與測試開始時間。先確認測試站已部署此分支的非同步程式；正式站只有同步合照可用，不能直接測 SQS。若資源尚不存在，先審查 `scripts/setup-couple-aws.sh`，再依團隊部署流程建立。該腳本預設會操作 `OnlyYouChat` 的 TTL，測試環境須明確指定自己的 `DYNAMODB_TABLE`，並先核對腳本對指定 bucket 的存取與生命週期設定；不要直接對正式資料執行。
 2. **核對服務設定。** 測試 App 的 `GET /api/couple/status` 應回傳 `enabled:true`、`asyncEnabled:true`。第一次驗證設 `ONLYYOU_COUPLE_PROVIDER=mock` 與 `MOCK_COUPLE_DELAY_MS=5000`，避免消耗 Cloudflare 額度。Worker 的日誌應顯示服務在運作，SQS 主 queue 的 `RedrivePolicy` 應指向測試 DLQ、`maxReceiveCount=3`；S3 bucket 應封鎖公開存取。若 `asyncEnabled` 不為 true，先停在這一步。
