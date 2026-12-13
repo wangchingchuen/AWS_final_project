@@ -5,12 +5,12 @@ import { generatedImage, imageModel } from './portrait.mjs'
 const maxUploadBytes = 1024 * 1024
 const maxResultBytes = 2 * 1024 * 1024
 const referenceSize = 448 // Workers AI requires each input image to be smaller than 512 x 512.
-const prompts = {
+export const prompts = {
   realistic: 'Create a single photorealistic portrait of the two adults in the reference images together. Image 0 is the first person and image 1 is their companion. Keep each person recognizable, including their own facial features, hairstyle, skin tone and clothing cues. Show both people from the waist up, standing close with relaxed, affectionate smiles in the same scene. Contemporary editorial photography, a softly lit garden at golden hour, natural skin texture, realistic fabric, gentle depth of field, coherent perspective and shadows, warm refined colors. Compose both faces clearly within one landscape frame.',
   chibi: 'Create a single charming chibi manga illustration of the two people in the reference images together. Image 0 is the first character and image 1 is their companion. Keep their distinctive hairstyles, facial features, skin tones and clothing colors recognizable. Show both as full-body characters with cute two-and-a-half-head proportions, large expressive eyes and a playful affectionate pose in the same scene. Clean expressive line art, soft cel shading, pastel colors, tiny flowers and warm afternoon light in a garden. Compose both characters clearly within one landscape frame.'
 }
 
-function uploadedImage(value) {
+export function uploadedImage(value) {
   if (typeof value !== 'string' || value.length > Math.ceil(maxUploadBytes / 3) * 4 ||
       value.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(value)) {
     throw new ChatError(400, '請上傳有效的照片。')
@@ -20,7 +20,7 @@ function uploadedImage(value) {
   return bytes
 }
 
-async function referenceImage(bytes, source) {
+export async function referenceImage(bytes, source) {
   try {
     const { data, info } = await sharp(bytes, { limitInputPixels: 20_000_000, failOn: 'error' })
       .rotate().resize({ width: referenceSize, height: referenceSize, fit: 'inside', withoutEnlargement: true })

@@ -35,11 +35,11 @@ async function readBody(request, maxBytes = 8192) {
   throw new ChatError(400, '請提供 JSON 物件。')
 }
 
-async function api(request, path, { store: database, delay, portraits, couples, generateReply, auth, weekly, shares }, response) {
+async function api(request, path, { store: database, delay, portraits, couples, coupleJobs, generateReply, auth, weekly, shares }, response) {
   const header = request.headers['x-session-id']
   const method = request.method
   if (path === '/api/portraits/status' && method === 'GET') return { enabled: Boolean(portraits) }
-  if (path === '/api/couple/status' && method === 'GET') return { enabled: Boolean(couples) }
+  if (path === '/api/couple/status' && method === 'GET') return { enabled: Boolean(couples || coupleJobs), asyncEnabled: Boolean(coupleJobs) }
   if (path === '/api/chat/status' && method === 'GET') return { provider: generateReply ? 'gemma' : 'mock' }
   if (path === '/api/account/status' && method === 'GET') {
     if (!auth) return { enabled: false }
@@ -124,6 +124,25 @@ async function api(request, path, { store: database, delay, portraits, couples, 
     return chat(store, accountRoom || identifier(header ?? randomUUID()), await readBody(request), delay, generateReply)
   }
   const id = accountRoom || identifier(header)
+  if (path === '/api/couple/jobs' && method === 'POST') {
+    if (!coupleJobs) throw new ChatError(503, '合照背景工作尚未設定。')
+    const body = await readBody(request, 2 * 1024 * 1024)
+    try { return await coupleJobs.submit(store, id, body) }
+    catch (error) {
+      if (error instanceof ChatError) throw error
+      console.error('couple job submission:', error.name, error.message)
+      throw new ChatError(503, '合照工作暫時無法提交，請稍後再試。')
+    }
+  }
+  if (path.startsWith('/api/couple/jobs/') && method === 'GET') {
+    if (!coupleJobs) throw new ChatError(503, '合照背景工作尚未設定。')
+    try { return await coupleJobs.status(id, path.slice('/api/couple/jobs/'.length)) }
+    catch (error) {
+      if (error instanceof ChatError) throw error
+      console.error('couple job status:', error.name, error.message)
+      throw new ChatError(503, '合照工作進度暫時無法查詢，請稍後重試。')
+    }
+  }
   if (path === '/api/couple' && method === 'POST') {
     if (!couples) throw new ChatError(503, 'AI 合照服務尚未設定。')
     const body = await readBody(request, 2 * 1024 * 1024)
@@ -161,7 +180,7 @@ async function api(request, path, { store: database, delay, portraits, couples, 
   throw new ChatError(404, '找不到頁面。')
 }
 
-export async function createApp(env = process.env, { portraits, couples, fetchModel, auth, weekly, shares } = {}) {
+export async function createApp(env = process.env, { portraits, couples, coupleJobs, fetchModel, auth, weekly, shares } = {}) {
   if (env.DYNAMODB_ENDPOINT && !env.DYNAMODB_TABLE) throw Error('請設定 DYNAMODB_TABLE。')
   const delay = Number(env.MOCK_CHAT_DELAY_MS ?? 2000)
   if (!Number.isFinite(delay) || delay < 0) throw Error('MOCK_CHAT_DELAY_MS 必須為非負數。')
@@ -179,6 +198,9 @@ export async function createApp(env = process.env, { portraits, couples, fetchMo
     const { createCoupleService } = await import('./chat/couple.mjs')
     couples = createCoupleService(portraits, credentials, fetchModel)
   }
+  if (!coupleJobs && portraits && credentials && env.ONLYYOU_COUPLE_BUCKET && env.ONLYYOU_COUPLE_QUEUE_URL) {
+    coupleJobs = (await import('./chat/couple-jobs-aws.mjs')).awsCoupleJobs(env, portraits, credentials, fetchModel)
+  }
   const store = env.DYNAMODB_TABLE
     ? await import('./chat/dynamo.mjs').then(m => m.dynamoStore(env.DYNAMODB_TABLE, m.dynamoClient(env)))
     : await import('./chat/sqlite.mjs').then(m => m.sqliteStore(env.ONLYYOU_DB_PATH))
@@ -192,14 +214,14 @@ export async function createApp(env = process.env, { portraits, couples, fetchMo
     const { turnShares } = await import('./chat/shares.mjs')
     shares = turnShares(dynamoClient(env), env.ONLYYOU_SHARE_TABLE, env.ONLYYOU_SHARE_URL)
   }
-  const services = { store, delay, portraits, couples, generateReply, auth: auth ?? await cognitoAuth(env), weekly, shares }
+  const services = { store, delay, portraits, couples, coupleJobs, generateReply, auth: auth ?? await cognitoAuth(env), weekly, shares }
   // Keep target connections open longer than the ALB's 60-second idle timeout.
   const server = createServer({ keepAliveTimeout: 70_000 }, (request, response) => serve(request, response, services).catch(error => {
     if (!(error instanceof ChatError)) console.error('chat storage:', error.name)
     send(response, error instanceof ChatError ? error.status : 503,
       { error: error instanceof ChatError ? error.message : '無法讀寫會話，請稍後重試。' })
   }))
-  server.once('close', () => { store.close(); portraits?.close?.(); credentials?.close?.(); weekly?.close?.(); shares?.close?.() })
+  server.once('close', () => { store.close(); portraits?.close?.(); coupleJobs?.close?.(); credentials?.close?.(); weekly?.close?.(); shares?.close?.() })
   return server
 }
 
