@@ -42,7 +42,7 @@ def preflight():
     if table["TableStatus"] != "ACTIVE":
         raise RuntimeError("Member 3 DynamoDB table is not ACTIVE")
     aws("s3api", "head-bucket", "--bucket", BUCKET)
-    if any(queue_depth(url).values() for url in (QUEUE, DLQ)):
+    if any(any(queue_depth(url).values()) for url in (QUEUE, DLQ)):
         raise RuntimeError("Member 3 queue or DLQ is not empty; inspect it before starting")
     sha = os.environ.get("MEMBER3_SOURCE_SHA", "").strip()
     if not sha:

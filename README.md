@@ -93,7 +93,7 @@ flowchart LR
 - App 由 EC2 Auto Scaling Group 跨可用區執行，外部會話寫入 DynamoDB。ALB 以 /health 檢查服務。靜態檔可移至 S3，維持同源 API 路徑。
 - ALB security group 限制 CloudFront origin-facing prefix list，並在 ALB listener 驗證 CloudFront 的自訂來源標頭，以區分不同 distribution。App 在 8000 僅允許 ALB security group。Worker 不開入站，主動拉 SQS，各角色使用獨立 IAM 權限。
 - 私有子網使用 S3 與 DynamoDB Gateway Endpoints。完整實驗架構依提案規劃每個 AZ 配置 NAT Gateway。NAT 按運行時間與處理流量計費，費率與預算應以實驗區域和 Learner Lab 為準。[AWS NAT Gateway 定價](https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateway-pricing.html)
-- 壓測使用兩秒模擬聊天回覆。AI 合照提供同步 API 與 SQS 背景工作程式；組員 3 已建立測試主佇列、DLQ、私人合照桶與測試 DynamoDB 表，測試 App／Worker 部署及雲端實測仍待執行。EventBridge 雲端排程和多 Region 備援仍待實作。
+- 壓測使用兩秒模擬聊天回覆。AI 合照提供同步 API 與 SQS 背景工作程式；組員 3 已建立測試主佇列、DLQ、私人合照桶與測試 DynamoDB 表，並在隔離 EC2 完成 N／S／A 的 AWS 60 秒對照。5 RPS 三組的原始 Locust CSV、結果圖、同一 job ID 的 DynamoDB 完成狀態與 S3 結果物件，以及假設下的 EC2＋SQS 成本對照均已記錄。EventBridge 雲端排程和多 Region 備援仍待實作。
 
 ### 實驗設計
 
@@ -101,11 +101,11 @@ flowchart LR
 |---|---|---|
 | 聊天擴展性 | Locust 分別以 10、50、100 位虛擬使用者請求 /api/chat，每組使用同樣的兩秒 Mock Bedrock，比較固定 EC2 與 ASG | Locust p95 及錯誤率，配合 CloudWatch EC2 實例數時間線 |
 | 會話容錯 | 兩個 AZ 各有健康 App，持續對話時停止其中一台實例，透過 ALB 繼續發送與讀取會話 | 故障期間請求錯誤率、恢復時間、已確認寫入訊息的保存率，保留 ALB target 健康狀態截圖 |
-| 合照效能與成本（組員 3） | 相同聊天流量下，比較無生圖、同步生成與 SQS + EC2 Worker；生圖組使用相同模型、輸入量與合照比例 | 聊天 p95、提交及完整圖片完成時間、成功率、佇列積壓、EC2／SQS 成本及模型用量。[組員 3 實驗紀錄](docs/member3-chat.md) |
+| 合照效能與成本（組員 3） | 約 5 聊天 RPS 下比較無生圖、同步生成與 SQS + EC2 Worker；聊天與生圖使用相同固定延遲模擬 | 聊天 p95、提交及完整圖片完成時間、成功數與假設下的 EC2＋SQS 每張成本。[組員 3 實驗紀錄](docs/member3-chat.md#二第三個實驗同步非同步與無生圖) · [結果圖](docs/evidence/member3-aws-2026-12-13/prelim/5rps-comparison.png) |
 
 - **聊天擴展性已實測。** 六輪 Locust 測試涵蓋固定兩台與允許擴容兩組，各跑 10／50／100 人。CloudWatch 與 ASG Activity 記錄到健康主機數由 2 台增至 3 台。在 100 人、兩秒模擬回覆下，兩組的 p95 都是 2.10 秒，吞吐量都是 33.07 req/s。
 - **會話容錯已實測。** 確認一台 EC2 停機後，另一台成功接續 60 輪新對話。全程 72 輪已確認對話均可讀回。 [雙 AZ 容錯紀錄](docs/member2-chat.md#aws-雙-az-容錯實測)
-- **組員 3 合照效能本機預跑已完成。** 九輪 Locust 模擬測試的聊天 p95 約 2.0–2.1 秒；高負載校準輪的同步合照成功 11/12 張（1 次 HTTP 429），非同步本機佇列在停止送新工作後完成 12/12 張，完整圖片完成 p95 為 20 秒。[詳細紀錄](docs/member3-chat.md#本機-locust-對照實測) · [九輪原始摘要](docs/evidence/member3-local-2026-12-13/initial/summary.json) · [高負載校準摘要](docs/evidence/member3-local-2026-12-13/calibrated/summary.json)。本機使用記憶體佇列，**不是 AWS SQS 效能或成本實測**。團隊帳號現已建立合照測試主佇列、DLQ、私人 S3 桶與測試 DynamoDB 表；測試站尚未啟用非同步 API，AWS Worker、混合負載和實際成本仍待驗收。
+- **組員 3 合照效能與成本對照已整理。** 隔離 EC2 的 AWS SQS／S3／DynamoDB 模擬測試中，約 5 聊天 RPS 的 N／S／A 聊天 p95 為 2.0／2.1／2.0 秒，三組聊天均零失敗；S/A 各完成 6/6 張，非同步提交較快、完整取圖較慢。另依公開價格估算新增 Worker＋SQS 每張成本；這是短時間、少量圖片的架構對照，高負載仍有未完成工作。[結果圖](docs/evidence/member3-aws-2026-12-13/prelim/5rps-comparison.png) · [報告與成本假設](docs/member3-chat.md#二第三個實驗同步非同步與無生圖) · [原始 CSV](docs/member3-chat.md#aws-sqs-實測中負載主對照與其他負載紀錄) · [單筆工作證據](docs/evidence/member3-aws-2026-12-13/job-completed.json)。真實模型的非同步操作與下載仍未驗收。
 
 ### Learner Lab 待確認與替代方案
 
@@ -121,4 +121,4 @@ flowchart LR
 | 自訂 IAM App／Worker 角色 | 課程限制自訂角色，EC2 使用預建的 LabInstanceProfile。 |
 | NAT Gateway、Gateway Endpoints | 兩個 AZ 各有一個 NAT Gateway。S3 與 DynamoDB 端點已綁定兩個私有子網的路由表。 |
 | DynamoDB、ALB、ASG、CloudWatch | 已用於正式部署或雙 AZ、擴展性實驗。 |
-| SQS／DLQ、SNS | 合照背景工作與 DLQ 程式已完成，組員 3 已建立測試主佇列、DLQ、私人合照桶與測試表；測試 App、Worker 與雲端端到端驗收仍待執行。SNS 通知尚未整合。 |
+| SQS／DLQ、SNS | 合照背景工作與 DLQ 程式已完成，組員 3 已建立測試資源並完成模擬圖片的 AWS SQS 對照；同一 job ID 的 DynamoDB 完成狀態與 S3 結果已保存，真實模型非同步處理與 DLQ 故障注入尚未驗收。SNS 通知尚未整合。 |

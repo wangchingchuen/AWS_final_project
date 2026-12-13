@@ -1,13 +1,13 @@
 # 組員 3｜AI 合照與非同步效能
 
-組員 3 維護 AI 雙人合照、可下載合照卡，以及同步／非同步處理的第三個實驗。正式站的同步合照由使用者完成操作驗收；本機以 Locust 比較無生圖、同步合照與模擬背景工作。AWS 測試主佇列、DLQ、合照儲存桶及測試資料表已建立；測試部署、Worker 與雲端實測仍待完成。本機數字不能當成雲端結果。更新日期：2026-12-13。
+組員 3 維護 AI 雙人合照、可下載合照卡，以及同步／非同步處理的第三個實驗。正式站的同步合照已由使用者操作驗收；本機與 AWS 隔離測試機各完成九輪 60 秒 Locust 測試。AWS 測試實際使用 SQS、S3 與 DynamoDB，聊天和圖片採固定延遲模擬。第三個實驗已整理設定、原始 CSV、結果圖、單筆工作證據及 EC2＋SQS 成本估算；不以長時間九輪重跑作為交付條件。更新日期：2026-12-14。
 
 | 交付項目 | 現況 | 驗收方式 |
 |---|---|---|
 | 真人與 Q 版雙人合照、下載原圖與合照卡 | 正式站同步合照可生成；團隊測試站曾生成兩種樣式。 | 實際操作兩種樣式並下載圖片。 |
-| SQS 非同步合照程式 | App 提交／查詢、Worker、S3 輸入／結果與 DLQ 重試邏輯已備妥；團隊 Learner Lab 已建立主佇列、DLQ、合照儲存桶及測試資料表。 | 本機測試 17/17 通過；測試部署、Worker 與 AWS 端到端驗收仍待完成。 |
-| 第三個實驗：有／無生圖、同步／非同步 | 已完成九輪本機模擬 Locust 預跑與高負載校準；AWS 實測待完成。 | 下表有聊天 p95、圖片提交／完成時間、錯誤與原始 CSV。 |
-| 成本與地區對照 | Cloudflare 免費額度與每張模型用量已有公開單價估算；實際帳單和台灣／美東延遲待測。 | 共用 Cloudflare Usage、AWS 計費資料與兩地量測。 |
+| SQS 非同步合照程式 | 測試 App／Worker 已在 `onlyyou-locust` 使用組員 3 的 SQS、S3 與 DynamoDB 完成模擬圖片的排隊→完成；高負載仍有待處理工作。 | 本機測試 17/17 通過；下方 AWS 預跑結果；真實模型、下載及 DLQ 故障注入待驗收。 |
+| 第三個實驗：有／無生圖、同步／非同步 | 已完成九輪本機與九輪 AWS 60 秒測試；以 AWS 中負載三組為主要結果。 | 下方有實驗設定、原始 CSV、結果圖、聊天 p95、合照提交／完成時間及樣本限制；無須再跑九輪。 |
+| 成本與地區對照 | 已用公開價格估算同步與 SQS 非同步的 EC2＋SQS 每張增量成本，另列 Cloudflare 模型用量估算。 | 成本並非實際帳單；「不同地區」是老師另提的問題，僅說明單一美東部署的限制。 |
 
 ## 本機 Locust 對照實測
 
@@ -27,40 +27,60 @@
 
 高負載同步組的失敗是程式同時最多處理 3 張合照所回的 [HTTP 429 紀錄](evidence/member3-local-2026-12-13/calibrated/10rps_S_failures.csv)。高負載 A 組啟用 Locust `--stop-timeout 60`，使已開始的合照輪詢到完成；因此該輪聊天筆數包含停止送新工作後的回覆，不能直接以 605÷60 當作實際 RPS。此表報告每個 API 的 p95，不使用 Locust 的 Aggregated p95。[低負載 CSV](evidence/member3-local-2026-12-13/initial/2rps_A_stats.csv) · [中負載 CSV](evidence/member3-local-2026-12-13/initial/5rps_A_stats.csv) · [高負載 CSV](evidence/member3-local-2026-12-13/calibrated/10rps_A_stats.csv)
 
-**本機觀察：** 三組聊天 p95 都約 2.0–2.1 秒，尚無證據顯示非同步明顯改善聊天延遲。A 的提交 API 比 S 快，但單一 Worker 排隊使完整圖片完成時間較長。這批每輪僅 3–12 張合照、未按雲端計畫暖機或持續 5–12 分鐘；圖片 p95 只供預跑檢查。記憶體佇列沒有 SQS 網路和 AWS 計費，不能推算雲端成本。
+**本機觀察：** 三組聊天 p95 都約 2.0–2.1 秒，尚無證據顯示非同步明顯改善聊天延遲。A 的提交 API 比 S 快，但單一 Worker 排隊使完整圖片完成時間較長。每輪僅 3–12 張合照，圖片 p95 只供小樣本參考。記憶體佇列沒有 SQS 網路和 AWS 計費，不能推算雲端成本。
 
 在專案根目錄重跑本機預跑時，先確認 Node.js 24 與 `uv` 已安裝，第一次執行 `uvx --from locust locust --version` 取得 Locust。之後執行 `python3 scripts/run-member3-local.py --node /你的/Node24/路徑 --duration 60`。腳本固定只向 `127.0.0.1:8765` 發流量，CSV、錯誤與 Worker 日誌會寫入當天的 `docs/evidence/member3-local-日期/initial/`；每輪重建本機測試 App。
+
+## AWS SQS 實測：中負載主對照與其他負載紀錄
+
+**2026-12-13 使用者提供的 Locust 摘要。** AWS 帳號 `637423242670`、`us-east-1`；`onlyyou-locust` t3.small 上同時執行 App、Worker 與 Locust 2.34.0（Python 3.9.25），Node 24.23.0。來源封存檔為 `cef42fa`，測試機另套用佇列空值判斷的一行修正，執行標記為 `cef42fa-queuefix`。N 不送圖片；S 同步回圖；A 經過**真正的 SQS、S3 與 DynamoDB**。聊天固定模擬 2 秒，圖片固定模擬 5 秒；沒有呼叫 Cloudflare。每輪送流量 60 秒，未另排除暖機。九輪表格取自使用者暫存的 `summary.json`（依要求已刪除）；**5 RPS 三組的原始 Locust 統計 CSV 已從使用者提供的封存檔匯入並核對**：[N](evidence/member3-aws-2026-12-13/prelim/5rps_N_stats.csv) · [S](evidence/member3-aws-2026-12-13/prelim/5rps_S_stats.csv) · [A](evidence/member3-aws-2026-12-13/prelim/5rps_A_stats.csv)。其他負載的原始 CSV 和 App／Worker 日誌仍在測試機，未匯入本 repo。
+
+| 目標聊天 RPS | 模式 | 實際聊天 RPS | 聊天筆數／失敗 | 聊天 p95 | 合照提交／完成 | 提交 p95 | 完成 p95 | 結束時主佇列可見／處理中 | Locust 結束碼 |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 2 | N | 1.944 | 116／0 | 2100 ms | — | — | — | 0／0 | 0 |
+| 2 | S | 1.943 | 116／0 | 2100 ms | 3／3 | 5200 ms | 5200 ms | 0／0 | 0 |
+| 2 | A | 1.944 | 116／0 | 2100 ms | 3／3 | 180 ms | 5800 ms | 0／0 | 0 |
+| 5 | N | 4.759 | 285／0 | 2000 ms | — | — | — | 0／0 | 0 |
+| 5 | S | 4.752 | 288／0 | 2100 ms | 6／6 | 5100 ms | 5100 ms | 0／0 | 0 |
+| 5 | A | 4.758 | 288／0 | 2000 ms | 6／6 | 190 ms | 16000 ms | 0／0 | 0 |
+| 10 | N | 9.847 | 597／0 | 2100 ms | — | — | — | 0／0 | 0 |
+| 10 | S | 9.780 | 592／0 | 2100 ms | 12／11，1 次失敗 | 5300 ms | 5300 ms | 0／0 | 1 |
+| 10 | A | 9.639 | 604／0 | 2100 ms | 11／10，1 筆未記到完成 | 210 ms | 18000 ms | 3／1 | 0 |
+
+**第三個實驗的主要對照：** 固定約 5 筆聊天／秒，N（無生圖）、S（同步）及 A（SQS 非同步）的聊天 p95 依序為 2.0、2.1、2.0 秒，三組聊天均無失敗。S 與 A 各完成 6／6 張模擬合照；S 的提交到回圖約 5.1 秒，A 約 0.19 秒取得工作回覆、約 16 秒才拿到完整圖片。這說明背景工作縮短提交等待，卻因排隊延後取圖；**沒有證據顯示聊天 p95 改善**。老師問的「無生圖」已有 N 組作同聊天量基準。
+
+其餘 2 與 10 RPS 結果保留作負載補充，不要求重跑九輪。10 RPS 的 S 有 1 次失敗，原因仍需原始 CSV 才能判定；A 的 11 次提交只記到 10 次完成，結束時主佇列近似計數仍有 3 筆可見、1 筆處理中，**不能宣稱高負載全部完成**。各輪 DLQ 結束近似計數為 0，不代表故障重試已實測。每輪僅 3–12 張圖片，故圖片完成 p95 不足以推論一般使用情境；主結論以觀察值與成功張數陳述。App、Worker、Locust 同在一台 t3.small，且以 2 秒聊天、5 秒生圖模擬；本結果可比較此測試架構，不能當作正式站容量、真實圖片品質或實際帳單。
 
 ## 對照原計畫｜組員 3 還缺什麼
 
 | 計畫項目 | 已有證據 | 尚待交付 |
 |---|---|---|
 | 同步 AI 合照、真人與 Q 版 | 使用者已在正式站生成合照；團隊測試站曾各生成一張 1024×768 真實合照，原圖 WebP 和合照卡 PNG 可下載。 | 功能已驗收；正式站耗時和錯誤率尚未作多人測量。 |
-| SQS 非同步合照 | App 提交／查詢、Worker、S3 與 DLQ 程式在 `codex/async-couple-photo`；Node 24 的 8 個測試檔共 17/17 通過。測試主佇列、DLQ、合照儲存桶與資料表已建立。[CloudShell 建置輸出](evidence/member3-aws-2026-12-13/resource-setup.txt) | 測試 App／Worker 與 AWS 端到端待完成；測試站尚未顯示 `asyncEnabled:true`。 |
-| 第三個實驗：聊天 p95 與合照完成時間 | 已完成上方九輪本機模擬預跑。 | 隔離 AWS 測試站的 N／S／A 九輪 Locust、SQS 指標及雲端成本待測；不能把本機結果寫成 AWS 結論。 |
-| 老師的有／無生圖與地區問題 | 已計算免費額度下的理論張數，規劃同聊天量的 N／S／A 對照及台灣／美東小樣本測量。 | 共用 Cloudflare 實際 Usage、AWS 帳單和跨地區延遲待蒐集。 |
+| SQS 非同步合照 | App／Worker 已在隔離測試機用 AWS SQS、S3、DynamoDB 完成模擬圖片工作；另有同一 job ID 的 DynamoDB `completed` 與 S3 `HeadObject` 證據。本機 Node 測試 17/17 通過。[CloudShell 建置輸出](evidence/member3-aws-2026-12-13/resource-setup.txt) · [單筆工作證據](evidence/member3-aws-2026-12-13/job-completed.json) | API 逐次狀態、真實模型的非同步圖片、下載、S3 輸入清理與 DLQ 故障注入尚未驗收；公開測試站仍未啟用非同步 API。 |
+| 第三個實驗：聊天 p95 與合照完成時間 | AWS 中負載 N／S／A 對照已有聊天 p95、合照提交／完成時間、成功數、三份原始 CSV、結果圖、EC2＋SQS 成本對照及一筆完成工作的 AWS 紀錄。 | 實驗報告的基本交付已齊；不需長時間重跑。 |
+| 老師的有／無生圖與地區問題 | N／S／A 已能對照有無生圖；已計算免費額度下的理論張數。 | 在結論說明單一美東部署對台灣使用者的可能網路延遲；實測兩地延遲與共用帳號用量屬加分補充。 |
 
 ## 一、SQS 非同步合照：逐步驗收
 
-只在專用測試環境做停 Worker 或 DLQ 注入；正式站已有可用的同步合照，這些故障測試不在正式站執行。CloudShell 只用 AWS CLI，不需要 clone 整個專案。測試 App 與 Worker 應指向同一個測試 DynamoDB 表、S3 bucket 和 SQS 主 queue，與正式資料分開。
+隔離 EC2 已有多筆模擬圖片工作成功排隊並完成；目前另保存**一筆同 job ID 的 DynamoDB 完成狀態與 S3 結果物件**。這證明模擬工作完成並寫入 S3，但本筆沒有逐次 API 狀態或 SQS 訊息收送日誌，不能單憑它宣稱每個中間狀態、下載與輸入清理都已驗收。下列步驟供進一步驗收使用。只在專用測試環境做停 Worker 或故障注入，測試 App 與 Worker 使用同一組測試資源，與正式資料分開。
 
 **2026-12-13 資源建立結果：** 使用者在團隊帳號 `637423242670` 的 CloudShell 建立 `onlyyou-couple-jobs-m3`、`onlyyou-couple-dlq-m3`、私人儲存桶 `onlyyou-couple-637423242670-us-east-1` 及測試表 `OnlyYouChatMember3Test`。[使用者提供的 AWS CLI 建置輸出](evidence/member3-aws-2026-12-13/resource-setup.txt)確認 S3 四項公開存取封鎖、測試表 `ACTIVE` 且主鍵為字串 `pk`／`sk`、主佇列 120 秒可見性逾時及指向 DLQ 的三次接收重送規則。此輸出只證明資源設定，不代表 App／Worker 已使用它們。本機重新查團隊測試站 `http://3.87.93.2:8000/api/couple/status`，仍只得到 `{"enabled":true}`，未有 `asyncEnabled:true`。
 
-**隔離實驗準備：** 已寫好 [AWS 模擬服務入口](../scripts/experiment-aws.mjs)與 [Locust 執行器](../scripts/run-member3-aws.py)，固定只接受上述組員 3 的 DynamoDB 表、S3 桶與 SQS 佇列。它使用真正的 AWS 排隊、狀態及儲存，聊天、肖像與合照輸出為模擬資料，不會讀 Cloudflare Token 或呼叫模型。程式尚未部署或跑過 AWS，因此此段不算實測證據。預定放在閒置的 `onlyyou-locust` t3.small，與既有 `onlyyou-web` 驗收入口和正式 ASG 分開；同一台機器兼任 App、Worker 與 Locust，最後結果需註明同機負載限制。
+**隔離實驗環境：** [AWS 模擬服務入口](../scripts/experiment-aws.mjs)與 [Locust 執行器](../scripts/run-member3-aws.py)固定只接受組員 3 的 DynamoDB 表、S3 桶與 SQS 佇列。測試機已執行九輪 AWS 預跑；聊天、肖像與合照輸出仍為模擬資料，不會讀 Cloudflare Token 或呼叫模型。App、Worker 與 Locust 同在 `onlyyou-locust` t3.small，與公開 `onlyyou-web` 驗收入口及正式 ASG 分開。
 
-1. **核對現有資源（唯讀）。** 在團隊 Learner Lab CloudShell 確認帳號 `637423242670` 和區域 `us-east-1`，使用 `aws sqs get-queue-url --queue-name onlyyou-couple-jobs-m3 --region us-east-1` 取得主佇列 URL。記錄 App／Worker Git SHA、EC2 規格、bucket、測試表與測試開始時間。上述資源已建立，無須再執行預設名稱不同且會操作 DynamoDB TTL 的 `scripts/setup-couple-aws.sh`。先確認測試站已部署此分支的非同步程式；正式站只有同步合照可用，不能直接測 SQS。
-2. **核對服務設定。** 測試 App 的 `GET /api/couple/status` 應回傳 `enabled:true`、`asyncEnabled:true`。第一次驗證設 `ONLYYOU_COUPLE_PROVIDER=mock` 與 `MOCK_COUPLE_DELAY_MS=5000`，避免消耗 Cloudflare 額度。Worker 的日誌應顯示服務在運作，SQS 主 queue 的 `RedrivePolicy` 應指向測試 DLQ、`maxReceiveCount=3`；S3 bucket 應封鎖公開存取。若 `asyncEnabled` 不為 true，先停在這一步。
-   取得主 queue URL 後，可用 `aws sqs get-queue-attributes --queue-url "$ONLYYOU_COUPLE_QUEUE_URL" --attribute-names All --region us-east-1` 檢查重試規則與 `ApproximateNumberOfMessages`、`ApproximateNumberOfMessagesNotVisible`。測試 Worker 所在機器才執行 `node scripts/couple-worker.mjs`；CloudShell 僅查 AWS 狀態。
-3. **驗證排隊。** 在**測試 Worker**暫停服務，使用已有角色肖像的測試聊天室，上傳授權的示範照片並送出一筆 Q 版合照。瀏覽器網路面板應看到 `POST /api/couple/jobs` 立即回傳 `id` 和 `queued`；`GET /api/couple/jobs/{id}` 應仍是 `queued`。記下 job ID 和提交時間。SQS 主 queue 的可見訊息數應增加；此時不能宣稱圖片已完成。
-4. **驗證處理與下載。** 重新啟動測試 Worker。輪詢同一 job ID，觀察 `processing → completed`；下載原始 WebP 和合照卡 PNG，檢查圖片能開啟且有兩人。以 `aws s3api head-object --bucket "$ONLYYOU_COUPLE_BUCKET" --key "couple/result/$JOB_ID.webp" --region us-east-1` 確認結果存在；輸入物件 `couple/input/$JOB_ID` 應在完成後刪除。主 queue 應回到零筆，DLQ 應維持零筆。由於 Worker 可能處理很快，未看到瞬間的 `processing` 不單獨判失敗；以 API 最終狀態和日誌為準。
-5. **核對重試與 DLQ。** 先確認 queue 的重送規則，再在**隔離測試 queue**放入一筆無效 UUID 的假工作；Worker 應記錄錯誤、不呼叫 Cloudflare，經三次接收後由 SQS 移到 DLQ。主 queue 的 visibility timeout 是 120 秒，因此這一步可能需要數分鐘。記錄主 queue、DLQ 的訊息數及 Worker 日誌；不要把假訊息送進正式 queue。SQS 的可見／處理中訊息數是近似值，不要求每秒精確等於預期。[SQS 指標說明](https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-available-cloudwatch-metrics.html)
-6. **最後做一張真實非同步合照。** 前面全通過後，短暫切回 `ONLYYOU_COUPLE_PROVIDER=cloudflare`，只送一張授權測試照，確認最後下載的是真實合照而非模擬圖。記錄提交時間、完成時間、樣式與是否成功；之後恢復測試設定。這一步會使用共用 Cloudflare 額度。
+**單筆工作核對（使用者於 2026-12-14 提供 CloudShell 唯讀輸出）：** 帳號 `637423242670` 的測試表中，job `5723547a-1133-4cba-9a19-9578c9aa6a3c` 為 `completed`、嘗試次數 1；台北時間 2026-12-13 21:56:22.978 建立、21:57:03.126 完成，間隔 40.148 秒。相同 ID 的 `couple/result/…webp` 經 S3 `HeadObject` 確認存在，為 `image/webp`、1,622 bytes。[完整欄位與未觀察項目](evidence/member3-aws-2026-12-13/job-completed.json)。這筆工作的負載輪次無法由輸出辨識，**40.148 秒不併入上方 5 RPS 統計**；也未驗證瀏覽器下載或圖片是真實模型生成。
 
-### SQS 驗收紀錄（實測後填入）
+1. 在隔離測試機核對 App 與 Worker 使用組員 3 的測試表、S3 桶、SQS 主佇列；保留 Git SHA 與 `GET /api/couple/status` 回覆。公開測試站目前未顯示 `asyncEnabled:true`，因此這一步以隔離測試服務為準。
+2. 若現有 App／Worker 日誌或 DynamoDB 紀錄含同一 job ID，可從原始紀錄核對提交與完成時間，以及 `aws s3api head-object` 的結果；已足夠時不重跑。若沒有逐筆 ID，才在隔離測試服務以合成照片送**一筆**模擬非同步合照，記下 `POST /api/couple/jobs` 的 ID、`GET /api/couple/jobs/{id}` 的最終狀態與 S3 結果。這台服務綁在 `127.0.0.1`，應在測試機內呼叫 API，不用公開測試站的瀏覽器。
+3. 保存原始命令輸出或日誌，但不保存 Token、密碼及原始真人照片。若尚未驗證下載、輸入清理或真實模型，報告只寫「模擬工作完成並寫入 S3」。
+
+**延伸驗收：** 若要宣稱 DLQ 故障重試已通過，再在隔離 queue 注入一筆失敗工作；若要展示非同步也能生成真實合照，再另送一張授權照片並呼叫 Cloudflare。這兩項不屬第三個效能對照的必要量測。
+
+### SQS 驗收紀錄
 
 | 日期、環境與 Git SHA | `asyncEnabled` | Queue／DLQ 設定 | 排隊→完成 | S3 結果／輸入清理 | 下載 | 真實模型 | 結論與證據位置 |
 |---|---|---|---|---|---|---|---|
-| 待測 | 待測 | 待測 | 待測 | 待測 | 待測 | 待測 | 待測 |
+| 2026-12-13 測試帳號；本筆 Git SHA 未記錄 | 隔離測試服務已啟用 | 建置輸出已保存 | 一筆 DynamoDB `completed`，建立至完成 40.148 秒；未保存逐次 API 狀態 | 同 ID 的 S3 WebP 存在；輸入清理未查 | 未查 | 非同步真實模型未測 | [單筆工作證據](evidence/member3-aws-2026-12-13/job-completed.json)；可宣稱模擬工作完成並寫入 S3 |
 
 ## 二、第三個實驗：同步、非同步與無生圖
 
@@ -74,29 +94,40 @@
 
 三組保持相同的 App Git SHA、App EC2 數量與規格、`us-east-1`、測試照片尺寸、角色肖像及聊天內容。聊天設 `ONLYYOU_CHAT_PROVIDER=mock`、`MOCK_CHAT_DELAY_MS=2000`；S/A 的圖片設 `ONLYYOU_COUPLE_PROVIDER=mock`、`MOCK_COUPLE_DELAY_MS=5000`。模擬圖只能測系統處理，不能當作真實生圖品質證據。N/S/A 的聊天到達率必須相同；S 與 A 的合照到達率也必須相同。Locust 的輪詢請求另記，不能混進聊天 p95。
 
-若老師要排除「只是多了 HTTP 請求」的影響，可在中負載加一輪 N'：關閉合照，但把原本每秒 0.10 筆合照改為 0.10 筆聊天。這使總請求率和 S/A 接近，再比較圖片工作本身帶來的變化；N' 不取代 N 的使用者情境比較。
+現有 N 組已可回答老師的「無生圖」問題；不需為此另加 N' 組。
 
-建議在隔離測試站用 Locust 發三種負載：每秒 **2、5、10 筆聊天**，S/A 同時分別每秒 **0.04、0.10、0.20 筆合照**，讓合照約佔混合請求的 2%；N 組維持相同聊天率但不送合照。每組先暖機 1 分鐘，低負載再測 12 分鐘，中、高負載各測 5 分鐘；每個負載各跑 N、S、A，總共九輪。低負載拉長是為了累積約 29 張合照，避免 p95 只靠幾張圖片。使用足夠的虛擬使用者維持目標到達率，並從 CSV 核對實際 RPS；若與目標差超過 5%，調整虛擬使用者與等待時間後重跑該輪。每輪使用不同測試聊天室；合照聊天室須預先有肖像，不能在壓測中呼叫真實肖像模型。A 組每輪結束後等待 queue 排空，再跑下一輪。Locust 可用 `--headless --run-time <時間> --csv <前綴>` 匯出統計檔。[Locust 無介面執行](https://docs.locust.io/en/stable/running-without-web-ui.html)、[CSV 設定](https://docs.locust.io/en/stable/configuration.html)
+**課堂報告採既有 AWS 5 RPS 一組對照即可。** N、S、A 各跑過 60 秒，S/A 各有 6 張完成；結果見上節。聊天 p95 使用數百筆聊天請求；圖片樣本少，報告觀察到的提交與完成時間，不把圖片 p95 解讀為穩定服務水準。只有課程另要求容量上限，或原始資料顯示結果無法核對時，才針對單一疑點補測；不預設再跑九輪或長時間測試。[Locust CSV 說明](https://docs.locust.io/en/stable/configuration.html)
 
-**測量方式：** 聊天 p95 只計 `POST /api/chat`；合照分開記「提交 API p95」和「從提交到 `completed` 的 p50/p95」。另記聊天／合照成功率、實際 RPS、SQS 可見與處理中訊息、最老訊息年齡、DLQ 訊息、App／Worker EC2 運行時間。同步合照的 HTTP 回覆時間與非同步的「立即收到 job ID」不是同一種完成時間，必須另比較完整圖片完成時間。可附 CloudWatch 圖、Locust CSV 與 Worker 日誌。高負載若出現佇列積壓，停止發送新工作後最多再觀察 10 分鐘；尚未完成的工作要計入未完成率，不能從統計中刪掉。若聊天 p95 沒有明顯改善，也如實報告；Node.js 等待 Cloudflare 回覆時本來就是非阻塞的，非同步主要可能改善請求連線佔用與排隊管理。
+**讀數方式：** 聊天 p95 只計聊天 API；同步 HTTP 回覆代表拿到完整圖片，非同步的快速回覆只代表工作已提交，須連同完整圖片完成時間一起呈現。高負載未完成工作列為限制；聊天 p95 未改善也如實報告。
 
-### 第三個實驗結果（不得先填預期數字）
+### 本次交付的主要結果
 
-| 聊天目標 RPS | 組別 | 實際聊天 RPS | 聊天 p95 (ms) | 聊天錯誤率 | 合照提交 p95 (ms) | 完成時間 p50／p95 (s) | 合照成功／提交 | 最高 queue 待處理 | DLQ | AWS 增量成本／成功張數 |
-|---:|---|---:|---:|---:|---:|---|---|---:|---:|---:|
-| 2 | N | 待測 | 待測 | 待測 | 不適用 | 不適用 | 不適用 | 不適用 | 不適用 | 待測 |
-| 2 | S | 待測 | 待測 | 待測 | 待測 | 待測 | 待測 | 不適用 | 不適用 | 待測 |
-| 2 | A | 待測 | 待測 | 待測 | 待測 | 待測 | 待測 | 待測 | 待測 | 待測 |
-| 5 | N | 待測 | 待測 | 待測 | 不適用 | 不適用 | 不適用 | 不適用 | 不適用 | 待測 |
-| 5 | S | 待測 | 待測 | 待測 | 待測 | 待測 | 待測 | 不適用 | 不適用 | 待測 |
-| 5 | A | 待測 | 待測 | 待測 | 待測 | 待測 | 待測 | 待測 | 待測 | 待測 |
-| 10 | N | 待測 | 待測 | 待測 | 不適用 | 不適用 | 不適用 | 不適用 | 不適用 | 待測 |
-| 10 | S | 待測 | 待測 | 待測 | 待測 | 待測 | 待測 | 不適用 | 不適用 | 待測 |
-| 10 | A | 待測 | 待測 | 待測 | 待測 | 待測 | 待測 | 待測 | 待測 | 待測 |
+| 約 5 聊天 RPS | 聊天成功／筆數 | 聊天 p95 | 合照成功／提交 | 合照提交回覆 | 完整圖片完成 |
+|---|---:|---:|---:|---:|---:|
+| N：無生圖 | 285／285 | 2.0 秒 | — | — | — |
+| S：同步 | 288／288 | 2.1 秒 | 6／6 | 約 5.1 秒 | 約 5.1 秒 |
+| A：SQS 非同步 | 288／288 | 2.0 秒 | 6／6 | 約 0.19 秒 | 約 16 秒 |
 
-成本計算：同一測試時段的 **A 相對 S** 增量基礎設施成本，主要是 Worker EC2 運行時間、SQS 請求、S3 儲存與請求；既有 App、ALB、NAT 的固定成本不要全部算到合照。若測試額外建立 NAT，才把那筆增量列入。每張成本 = 該輪增量成本 ÷ 成功完成張數。Cloudflare 模型費用另列，模擬生圖輪次的模型費用為零。即使 Cloudflare 推論落在免費額度，常駐 Worker EC2 仍可能計費；SQS 有每月免費請求額度，但要看團隊帳號整體用量。[EC2 計費](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-on-demand-instances.html)、[SQS 計價](https://aws.amazon.com/sqs/pricing/)、[S3 計價](https://aws.amazon.com/s3/pricing/)
+![AWS 5 RPS 對照圖：三組聊天 p95 約 2 秒；非同步合照提交較快，但完整圖片完成較慢。](evidence/member3-aws-2026-12-13/prelim/5rps-comparison.png)
 
-## 三、老師的「有／無生圖」：免費額度與實際差異
+**圖 1｜AWS 隔離測試機的模擬負載。** 左圖只統計聊天 API；右圖區分「收到提交回覆」與「拿到完整圖片」。資料直接取自上方三份 5 RPS Locust CSV。圖片每組只有 6 張，圖中的圖片 p95 僅描述這輪觀察，不代表一般使用者的穩定服務水準。
+
+### 每張成功合照的基礎設施成本對照
+
+本表比較**既有 App 之外額外增加的 EC2 Worker＋SQS**，不是網站的總帳單。價格於 2026-12-14 查核。假設同步與非同步各完成 6 張、量測窗 60 秒；若為非同步架構另開一台 Linux `t3.small` Worker，`us-east-1` 公開按需價 **US$0.0209／小時**，則 60 秒 Worker 運算費為 `0.0209 ÷ 60 = US$0.0003483`。假設 6 張圖共計 **30 次 SQS 請求**（每張至少送出、接收、刪除各一次，另預留 12 次空輪詢／查詢）；這是估算，不是測到的請求數。若共用的每月 100 萬次免費額度已用盡，按 **US$0.40／百萬次**估算，30 次為 **US$0.0000120**。[AWS T3 價格](https://aws.amazon.com/ec2/instance-types/t3/) · [SQS 定價與免費額度](https://aws.amazon.com/sqs/pricing/) · [AWS SQS 每百萬次計價示例](https://docs.aws.amazon.com/solutions/latest/automated-security-response-on-aws/cost.html)
+
+| 方案 | 完成圖片 | 額外 Worker／60 秒 | SQS／30 次假設 | 額外 EC2＋SQS 合計 | 每張完成圖的額外成本 |
+|---|---:|---:|---:|---:|---:|
+| N：無生圖 | 0 | US$0 | US$0 | US$0 | 不適用 |
+| S：同步，沿用現有 App | 6 | US$0 | US$0 | US$0 | US$0（僅指新增 Worker／SQS） |
+| A：SQS 非同步，免費額度尚足 | 6 | US$0.0003483 | US$0 | US$0.0003483 | 約 US$0.0000581 |
+| A：SQS 非同步，免費額度已用盡 | 6 | US$0.0003483 | US$0.0000120 | US$0.0003603 | 約 US$0.0000601 |
+
+**估算邊界：** 實測時 App、Worker、Locust 在同一台已啟動的 `t3.small`，所以沒有量到「另開一台 Worker」的真實增量帳單。同步方案的 US$0 也不代表生圖完全免費：現有 App 容量、Cloudflare 模型、S3／DynamoDB 儲存與請求、EBS、網路和可能的 CPU credit 費用均未計入此 **EC2＋SQS** 對照。若專用 Worker 一直開著，即使只完成 6 張，單計 1 小時 EC2 就約 `0.0209 ÷ 6 = US$0.00348／張`；報告實際花費需知道帳號當期用量及 Worker 真正開機時數。這輪模擬生圖沒有 Cloudflare 模型費用。
+
+**可用於簡報的結論：** 在此 60 秒模擬情境，非同步讓合照提交由約 5.1 秒縮短至 0.19 秒，但完整圖片完成由約 5.1 秒延至約 16 秒；聊天 p95 維持約 2.0–2.1 秒，沒有證據顯示非同步改善聊天延遲。若另開專用 Worker，額外成本取決於開機時間、SQS 請求量及共享免費額度。原提案使用 Bedrock 的設想因 Learner Lab 權限改為固定延遲模擬；這張圖驗證雲端處理流程，**不代表真實模型的生成速度或品質**。
+
+## 三、老師另提的「有／無生圖」：免費額度與實際差異
 
 目前使用 Cloudflare Workers AI 的 FLUX.2 [klein] 4B。依 [Cloudflare 官方計價](https://developers.cloudflare.com/workers-ai/platform/pricing/)（2026-12-13 查核），Workers AI **每個帳號每天有 10,000 Neurons 免費額度**，於 **00:00 UTC／台灣 08:00** 重置。Workers Free 超過額度後請求會失敗；Workers Paid 超額部分按 **US$0.011／1,000 Neurons** 計費。這是 Cloudflare 的額度，與 AWS Learner Lab 餘額分開。
 
@@ -107,22 +138,18 @@
 
 若**完全沒有其他 AI 用量**，理論上 `⌊10000 ÷ 114.94⌋ = 87` 張合照；若當天先生成 1 張角色肖像，理論上約 **86 張**。這是目前尺寸與公開 tile 單價推算，不是 Cloudflare 對團隊帳號保證的張數；聊天 Gemma、其他成員的肖像與合照也共用額度，實際可用張數會更少，還可能受速率限制。先前測試的 1 張肖像 + 2 張合照，模型用量估值約 **US$0.00368／334.08 Neurons**；實際扣款要在持有共用 Token 的 Cloudflare 帳號 **AI → Workers AI → Usage／Billing** 查，不可從 AWS CLI 判斷。本機可用 `node scripts/estimate-couple-cost.mjs --portraits 1 --couples 2` 重算估值。
 
-因此「無生圖」省下的不只是 Cloudflare 每張模型用量；若關閉專用 Worker，還可能省 AWS 常駐運算和佇列／儲存請求。「有生圖」提供額外功能，但要報告圖片完成等待時間、聊天 p95 是否受影響，以及在免費額度內外的成本。結論以第二節九輪實測和 Cloudflare 實際用量為準。
+因此「無生圖」省下 Cloudflare 圖片推論用量；若另有專用 Worker，還可能省去其 AWS 運算與佇列／儲存請求。「有生圖」提供合照功能，但本次模擬負載沒有顯示聊天 p95 明顯增加。免費張數是估算，不把它寫成團隊帳號實際剩餘額度。
 
-## 四、不同地區的使用者
+## 四、老師另提的「不同地區使用者」問題
 
-目前 App 在 AWS `us-east-1`，不宣稱多 Region 部署。核心 N/S/A 比較固定從同一地點發壓，避免跨洋網路延遲混入架構差異。另從台灣與美東各做少量相同的 `GET /health`、聊天及一張合照操作，記錄地點、時間、入口、p95 與錯誤率；這回答不同地區的使用體驗，不需要為此另建一套多 Region 系統。
-
-| 來源地區與時間 | 入口 | 操作 | p95／完成時間 | 錯誤率 | 備註 |
-|---|---|---|---|---|---|
-| 台灣：待測 | 待測 | 待測 | 待測 | 待測 | 待測 |
-| 美東：待測 | 待測 | 待測 | 待測 | 待測 | 待測 |
+這是老師在提案後提出的補充問題，**不是《Final Project Proposal Explanation》列出的跨地區量測要求**。目前 App 部署於 AWS `us-east-1`，並非多 Region 服務。從台灣連線可能比美東使用者多出跨洋網路往返時間；本次固定從同一地點發壓，沒有測量兩地使用者的實際延遲，因此不報兩地 p95 數字。口頭報告應如實說明此部署限制；若另外有時間，再做少量兩地網路量測作補充。
 
 ## 實測證據清單
 
-- [x] SQS／S3／測試表建置輸出、測試帳號與資源名稱（不記錄 Token、密碼、原始照片）。
-- [ ] 一筆排隊→完成的 job ID、時間戳、API 狀態、圖片下載與 S3 檢查。
-- [ ] DLQ 重試規則與隔離測試的截圖或 CLI 輸出。
-- [ ] 九輪 Locust CSV、CloudWatch／SQS 圖與各輪 App／Worker 配置。
-- [ ] Cloudflare 用量前後對照，以及 AWS 成本估算的價格、時數與假設。
-- [ ] 台灣／美東小樣本延遲對照與最後結論。
+- [x] 組員 3 測試帳號的 SQS／S3／DynamoDB 建置輸出與資源名稱；沒有記錄 Token、密碼或原始照片。
+- [x] 隔離 EC2 上九輪 N／S／A AWS 60 秒測試的使用者提供摘要；5 RPS N／S／A 已能支撐第三個實驗的主要效能結論。
+- [x] 老師的有／無生圖問題已有 N 組同聊天量對照；不同地區問題已明列單一美東部署及未量測的限制。
+- [x] **交付證據：** 5 RPS 的 [N](evidence/member3-aws-2026-12-13/prelim/5rps_N_stats.csv)、[S](evidence/member3-aws-2026-12-13/prelim/5rps_S_stats.csv)、[A](evidence/member3-aws-2026-12-13/prelim/5rps_A_stats.csv) 原始 Locust 統計 CSV 已匯入；聊天 p95、合照提交／完成時間及成功數與上表一致。
+- [x] **成果圖表：** [AWS 5 RPS 聊天與合照等待時間對照圖](evidence/member3-aws-2026-12-13/prelim/5rps-comparison.png)由三份原始 CSV 產生，標示模擬工作量及 6 張圖片的小樣本限制。
+- [x] **單筆工作證據：** 同一個 job ID 的 DynamoDB `completed` 狀態與 S3 WebP 物件已核對，建立至完成 40.148 秒。[唯讀輸出轉錄](evidence/member3-aws-2026-12-13/job-completed.json)。逐次 API 狀態、SQS 訊息收送、下載與輸入清理未查，不宣稱已驗收。
+- [x] **成本對照：** 已依 AWS 公開價格與明列假設比較同步／非同步每張完成圖的額外 EC2＋SQS 成本，包括 SQS 免費額度有無用盡的情境；實測同機且未知實際請求數，不能當作帳單。

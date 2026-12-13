@@ -1,0 +1,31 @@
+{
+  "source": "User-provided AWS CloudShell read-only output, 2026-12-14",
+  "account": "637423242670",
+  "region": "us-east-1",
+  "table": "OnlyYouChatMember3Test",
+  "bucket": "onlyyou-couple-637423242670-us-east-1",
+  "job": {
+    "id": "5723547a-1133-4cba-9a19-9578c9aa6a3c",
+    "status": "completed",
+    "createdAtEpochMs": 1797170182978,
+    "completedAtEpochMs": 1797170223126,
+    "createdAtTaipei": "2026-12-13T21:56:22.978+08:00",
+    "completedAtTaipei": "2026-12-13T21:57:03.126+08:00",
+    "elapsedSeconds": 40.148,
+    "attempt": 1
+  },
+  "s3HeadObject": {
+    "key": "couple/result/5723547a-1133-4cba-9a19-9578c9aa6a3c.webp",
+    "contentLengthBytes": 1622,
+    "contentType": "image/webp",
+    "etag": "01604eb758972c14aa089cce7337388c"
+  },
+  "limits": {
+    "loadRound": "unknown; do not combine this 40.148-second job with the 5 RPS aggregate",
+    "model": "mock in the isolated experiment fixture",
+    "apiStatusObserved": false,
+    "imageDownloaded": false,
+    "inputDeletionObserved": false,
+    "dlqRetryObserved": false
+  }
+}
