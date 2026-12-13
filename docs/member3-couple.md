@@ -17,7 +17,7 @@
 
 ## CloudShell 建立 AWS 資源
 
-在組長的 Learner Lab，先按 **AWS** 進 Console 的 CloudShell；確認 `aws sts get-caller-identity --query Account --output text` 為團隊帳號、`aws configure get region` 或命令選項為 `us-east-1`。不需要貼帳密、Cloudflare Token 或 Parameter Store 值到聊天室。
+在組長的 Learner Lab，先按 **AWS** 進 Console 的 CloudShell；確認 `aws sts get-caller-identity --query Account --output text` 為團隊帳號 `637423242670`、`aws configure get region` 或命令選項為 `us-east-1`。建置腳本也會先核對帳號，若不一致就停止。不需要貼帳密、Cloudflare Token 或 Parameter Store 值到聊天室。
 
 推送此分支後，在 CloudShell 取得程式碼並執行：
 

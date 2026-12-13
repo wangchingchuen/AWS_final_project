@@ -5,7 +5,16 @@ set -euo pipefail
 # couple-photo resources; it does not change the existing App deployment.
 region=${AWS_REGION:-us-east-1}
 account=$(aws sts get-caller-identity --query Account --output text)
+expected_account=${ONLYYOU_EXPECTED_ACCOUNT:-637423242670}
+if [[ "$account" != "$expected_account" ]]; then
+  echo "Wrong AWS account: $account (expected $expected_account). Open the team's Learner Lab CloudShell." >&2
+  exit 1
+fi
 bucket=${ONLYYOU_COUPLE_BUCKET:-onlyyou-couple-${account}-${region}}
+if [[ "$bucket" != onlyyou-couple-* ]]; then
+  echo 'Use a dedicated onlyyou-couple-* bucket; this script sets its lifecycle policy.' >&2
+  exit 1
+fi
 queue_name=${ONLYYOU_COUPLE_QUEUE_NAME:-onlyyou-couple-jobs}
 dlq_name=${ONLYYOU_COUPLE_DLQ_NAME:-onlyyou-couple-dlq}
 
