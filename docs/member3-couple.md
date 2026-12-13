@@ -19,17 +19,25 @@
 
 在組長的 Learner Lab，先按 **AWS** 進 Console 的 CloudShell；確認 `aws sts get-caller-identity --query Account --output text` 為團隊帳號 `637423242670`、`aws configure get region` 或命令選項為 `us-east-1`。建置腳本也會先核對帳號，若不一致就停止。不需要貼帳密、Cloudflare Token 或 Parameter Store 值到聊天室。
 
-推送此分支後，在 CloudShell 取得程式碼並執行：
+CloudShell 不需要整個專案。先只做唯讀檢查，確認帳號、資料表與是否已存在合照資源：
 
 ```bash
-git clone https://github.com/wangchingchuen/AWS_final_project.git
-cd AWS_final_project
-git fetch origin codex/async-couple-photo
-git switch codex/async-couple-photo
-AWS_REGION=us-east-1 DYNAMODB_TABLE=OnlyYouChat bash scripts/setup-couple-aws.sh
+aws sts get-caller-identity --query '{Account:Account,Arn:Arn}' --output table
+aws dynamodb describe-table --table-name OnlyYouChat --region us-east-1 --query 'Table.TableStatus' --output text
+aws sqs list-queues --queue-name-prefix onlyyou-couple --region us-east-1 --output json
+aws s3api list-buckets --query "Buckets[?starts_with(Name, 'onlyyou-couple-')].Name" --output json
 ```
 
-腳本建立專用的私人 S3 bucket、主 SQS queue、DLQ 和重送規則；不修改網站的現有發布版。記下輸出的 `ONLYYOU_COUPLE_BUCKET`、`ONLYYOU_COUPLE_QUEUE_URL`，加到 App 和 Worker 的環境檔。腳本會在尚未啟用 TTL 的表設定 `expiresAt`。**測試 App 和正式 App 若使用不同 DynamoDB 表，不能共用同一條 SQS queue**；分開執行腳本時要分別設定 `ONLYYOU_COUPLE_QUEUE_NAME`、`ONLYYOU_COUPLE_DLQ_NAME` 與 `ONLYYOU_COUPLE_BUCKET`，並讓各自的 Worker 指向正確的表。
+上述指令不下載檔案、不建立資源。`list-buckets` 若因 Lab 權限不足而拒絕，可先略過並回報錯誤。確認確實缺少資源後，才需要建立；可只取得並檢查[單一建置腳本](../scripts/setup-couple-aws.sh)，不用 clone 專案。若從 GitHub 下載，請固定提交 SHA 並先閱讀內容，**不要用 `curl | bash`**：
+
+```bash
+curl --fail --location --output /tmp/onlyyou-couple-setup.sh \
+  https://raw.githubusercontent.com/wangchingchuen/AWS_final_project/397d8638e97ae234442019e8536851a155acc012/scripts/setup-couple-aws.sh
+sed -n '1,160p' /tmp/onlyyou-couple-setup.sh
+AWS_REGION=us-east-1 DYNAMODB_TABLE=OnlyYouChat bash /tmp/onlyyou-couple-setup.sh
+```
+
+若 GitHub 是私人儲存庫而無法下載，可在 GitHub 網頁開啟同一檔案，檢查後只把這個檔案上傳 CloudShell。腳本建立專用的私人 S3 bucket、主 SQS queue、DLQ 和重送規則；不修改網站的現有發布版。記下輸出的 `ONLYYOU_COUPLE_BUCKET`、`ONLYYOU_COUPLE_QUEUE_URL`，加到 App 和 Worker 的環境檔。腳本會在尚未啟用 TTL 的表設定 `expiresAt`。**測試 App 和正式 App 若使用不同 DynamoDB 表，不能共用同一條 SQS queue**；分開執行腳本時要分別設定 `ONLYYOU_COUPLE_QUEUE_NAME`、`ONLYYOU_COUPLE_DLQ_NAME` 與 `ONLYYOU_COUPLE_BUCKET`，並讓各自的 Worker 指向正確的表。
 
 先用 App 的 EC2 身分在 Session Manager 驗證權限（與 CloudShell 的權限可能不同）：
 
