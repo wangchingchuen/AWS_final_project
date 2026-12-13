@@ -39,6 +39,7 @@ Launch Template 的 User data 從私有發布桶下載 `releases/onlyyou-<Git SH
 | `ONLYYOU_CLOUDFLARE_PARAMETER=/onlyyou/cloudflare-workers-ai` | EC2 透過執行角色讀取 Parameter Store 的 Cloudflare 憑證，供 Gemma 聊天與角色肖像使用。 |
 | `COGNITO_USER_POOL_ID`、`COGNITO_CLIENT_ID`、`COGNITO_DOMAIN`、`ONLYYOU_PUBLIC_ORIGIN` | 沿用 Cognito 帳號與原有固定 HTTPS 回呼網址。 |
 | `ONLYYOU_PORTRAIT_BUCKET` | 既有的私有肖像儲存桶。 |
+| `ONLYYOU_COUPLE_BUCKET`、`ONLYYOU_COUPLE_QUEUE_URL` | 同時設定後，App 啟用 SQS 合照提交與進度查詢。Worker 也需相同值。 |
 | `ONLYYOU_WEEKLY_BUCKET`、`ONLYYOU_SHARE_TABLE`、`ONLYYOU_SHARE_URL` | 週報及對話分享資源。分享的資料表與網址須成對配置。 |
 
 同一批 App 應使用同一個 Git SHA 和設定物件。Cloudflare Token 留在 Parameter Store，GitHub 唯讀 Deploy Key 留在舊站。舊站和正式站共用部分後端資源，測試刪除或資料結構變更時使用獨立測試表與儲存位置。
@@ -141,7 +142,11 @@ curl -fsS http://127.0.0.1:8000/health
 
 在已生成角色肖像的聊天室開啟「AI 合照」，上傳自己的照片，選擇真人寫真或 Q 版漫畫。App 從私有 S3 讀取該聊天室的肖像，將兩張參考圖縮至 Workers AI 規定的 512×512 以下，以同一個 Cloudflare 憑證呼叫 FLUX.2 [klein] 4B。生成圖片壓縮成 WebP 回傳，使用者可下載原始合照與加上 OnlyYou 標題的 PNG 卡片。上傳照片和生成結果不會存入 S3。
 
-正式站的 Lambda Function URL 轉送程式也必須更新至含 `/api/couple` 專用 2 MiB 請求上限的 [handler.py](../https/handler.py)；舊版轉送程式的 64 KiB 限制會拒絕照片上傳。正式 App 發布包新增 `sharp` 依賴，需在 Amazon Linux 2023 的 `npm ci` 後確認能載入。模型請求最多等待 45 秒，避免超過目前 ALB 的 60 秒閒置時間；SQS 非同步流程仍是後續工作。
+正式站的 Lambda Function URL 轉送程式也必須更新至含 `/api/couple` 和 `/api/couple/jobs` 專用 2 MiB 請求上限的 [handler.py](../https/handler.py)；舊版轉送程式的 64 KiB 限制會拒絕照片上傳。正式 App 發布包新增 `sharp` 依賴，需在 Amazon Linux 2023 的 `npm ci` 後確認能載入。模型請求最多等待 45 秒，避免超過目前 ALB 的 60 秒閒置時間。
+
+### SQS 非同步合照
+
+程式碼含[專用 S3、SQS 與 DLQ 建置腳本](../../scripts/setup-couple-aws.sh)及[Worker 服務設定](onlyyou-couple-worker.service)。先核對團隊帳號、現有資源與執行角色權限，再建置缺少的資源；App 與 Worker 都需設定 `ONLYYOU_COUPLE_BUCKET`、`ONLYYOU_COUPLE_QUEUE_URL`、`DYNAMODB_TABLE`，Worker 還需原有肖像桶與 Cloudflare Parameter Store 設定。完成後，頁面改用提交工作、輪詢進度及下載結果；保留同步 `/api/couple` 供第三個實驗對照。切換到 `ONLYYOU_COUPLE_PROVIDER=mock` 時，生圖輸出是固定延遲的模擬圖，不能用作功能展示。
 
 ## Cloudflare 對話
 

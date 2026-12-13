@@ -1,0 +1,109 @@
+[
+  {
+    "label": "10rps_N",
+    "mode": "N",
+    "target_chat_rps": 10,
+    "duration_s": 60,
+    "locust_exit": 0,
+    "metrics": {
+      "chat": {
+        "count": 587,
+        "failures": 0,
+        "rps": 9.881,
+        "p50_ms": 2002.0,
+        "p95_ms": 2002.0
+      }
+    },
+    "worker": {
+      "mode": "N",
+      "queue": 0,
+      "peakQueue": 0,
+      "completed": 0,
+      "failed": 0,
+      "stopped": true
+    }
+  },
+  {
+    "label": "10rps_S",
+    "mode": "S",
+    "target_chat_rps": 10,
+    "duration_s": 60,
+    "locust_exit": 1,
+    "metrics": {
+      "chat": {
+        "count": 584,
+        "failures": 0,
+        "rps": 9.787,
+        "p50_ms": 2002.0,
+        "p95_ms": 2002.0
+      },
+      "photo_complete": {
+        "count": 12,
+        "failures": 1,
+        "rps": 0.201,
+        "p50_ms": 5100.0,
+        "p95_ms": 5162.0
+      },
+      "photo_submit": {
+        "count": 12,
+        "failures": 1,
+        "rps": 0.201,
+        "p50_ms": 5100.0,
+        "p95_ms": 5162.0
+      }
+    },
+    "worker": {
+      "mode": "S",
+      "queue": 0,
+      "peakQueue": 0,
+      "completed": 0,
+      "failed": 0,
+      "stopped": true
+    }
+  },
+  {
+    "label": "10rps_A",
+    "mode": "A",
+    "target_chat_rps": 10,
+    "duration_s": 60,
+    "locust_exit": 0,
+    "metrics": {
+      "chat": {
+        "count": 605,
+        "failures": 0,
+        "rps": 9.315,
+        "p50_ms": 2000.0,
+        "p95_ms": 2000.0
+      },
+      "photo_complete": {
+        "count": 12,
+        "failures": 0,
+        "rps": 0.185,
+        "p50_ms": 14000.0,
+        "p95_ms": 20000.0
+      },
+      "photo_poll": {
+        "count": 309,
+        "failures": 0,
+        "rps": 4.758,
+        "p50_ms": 2.0,
+        "p95_ms": 4.0
+      },
+      "photo_submit": {
+        "count": 12,
+        "failures": 0,
+        "rps": 0.185,
+        "p50_ms": 3.0,
+        "p95_ms": 5.0
+      }
+    },
+    "worker": {
+      "mode": "A",
+      "queue": 0,
+      "peakQueue": 3,
+      "completed": 12,
+      "failed": 0,
+      "stopped": true
+    }
+  }
+]

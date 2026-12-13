@@ -1,0 +1,323 @@
+[
+  {
+    "label": "2rps_N",
+    "mode": "N",
+    "target_chat_rps": 2,
+    "duration_s": 60,
+    "locust_exit": 0,
+    "metrics": {
+      "chat": {
+        "count": 116,
+        "failures": 0,
+        "rps": 1.951,
+        "p50_ms": 2003.0,
+        "p95_ms": 2003.0
+      }
+    },
+    "worker": {
+      "mode": "N",
+      "queue": 0,
+      "peakQueue": 0,
+      "completed": 0,
+      "failed": 0,
+      "stopped": true
+    }
+  },
+  {
+    "label": "2rps_S",
+    "mode": "S",
+    "target_chat_rps": 2,
+    "duration_s": 60,
+    "locust_exit": 0,
+    "metrics": {
+      "chat": {
+        "count": 116,
+        "failures": 0,
+        "rps": 1.952,
+        "p50_ms": 2002.0,
+        "p95_ms": 2002.0
+      },
+      "photo_complete": {
+        "count": 3,
+        "failures": 0,
+        "rps": 0.05,
+        "p50_ms": 5100.0,
+        "p95_ms": 5196.0
+      },
+      "photo_submit": {
+        "count": 3,
+        "failures": 0,
+        "rps": 0.05,
+        "p50_ms": 5100.0,
+        "p95_ms": 5196.0
+      }
+    },
+    "worker": {
+      "mode": "S",
+      "queue": 0,
+      "peakQueue": 0,
+      "completed": 0,
+      "failed": 0,
+      "stopped": true
+    }
+  },
+  {
+    "label": "2rps_A",
+    "mode": "A",
+    "target_chat_rps": 2,
+    "duration_s": 60,
+    "locust_exit": 0,
+    "metrics": {
+      "chat": {
+        "count": 116,
+        "failures": 0,
+        "rps": 1.953,
+        "p50_ms": 2003.0,
+        "p95_ms": 2003.0
+      },
+      "photo_complete": {
+        "count": 3,
+        "failures": 0,
+        "rps": 0.05,
+        "p50_ms": 5600.0,
+        "p95_ms": 5600.0
+      },
+      "photo_poll": {
+        "count": 36,
+        "failures": 0,
+        "rps": 0.606,
+        "p50_ms": 2.0,
+        "p95_ms": 13.0
+      },
+      "photo_submit": {
+        "count": 3,
+        "failures": 0,
+        "rps": 0.05,
+        "p50_ms": 4.0,
+        "p95_ms": 14.0
+      }
+    },
+    "worker": {
+      "mode": "A",
+      "queue": 0,
+      "peakQueue": 1,
+      "completed": 3,
+      "failed": 0,
+      "stopped": true
+    }
+  },
+  {
+    "label": "5rps_N",
+    "mode": "N",
+    "target_chat_rps": 5,
+    "duration_s": 60,
+    "locust_exit": 0,
+    "metrics": {
+      "chat": {
+        "count": 285,
+        "failures": 0,
+        "rps": 4.797,
+        "p50_ms": 2001.0,
+        "p95_ms": 2001.0
+      }
+    },
+    "worker": {
+      "mode": "N",
+      "queue": 0,
+      "peakQueue": 0,
+      "completed": 0,
+      "failed": 0,
+      "stopped": true
+    }
+  },
+  {
+    "label": "5rps_S",
+    "mode": "S",
+    "target_chat_rps": 5,
+    "duration_s": 60,
+    "locust_exit": 0,
+    "metrics": {
+      "chat": {
+        "count": 284,
+        "failures": 0,
+        "rps": 4.781,
+        "p50_ms": 2001.0,
+        "p95_ms": 2001.0
+      },
+      "photo_complete": {
+        "count": 6,
+        "failures": 0,
+        "rps": 0.101,
+        "p50_ms": 5100.0,
+        "p95_ms": 5100.0
+      },
+      "photo_submit": {
+        "count": 6,
+        "failures": 0,
+        "rps": 0.101,
+        "p50_ms": 5100.0,
+        "p95_ms": 5100.0
+      }
+    },
+    "worker": {
+      "mode": "S",
+      "queue": 0,
+      "peakQueue": 0,
+      "completed": 0,
+      "failed": 0,
+      "stopped": true
+    }
+  },
+  {
+    "label": "5rps_A",
+    "mode": "A",
+    "target_chat_rps": 5,
+    "duration_s": 60,
+    "locust_exit": 0,
+    "metrics": {
+      "chat": {
+        "count": 284,
+        "failures": 0,
+        "rps": 4.771,
+        "p50_ms": 2000.0,
+        "p95_ms": 2100.0
+      },
+      "photo_complete": {
+        "count": 6,
+        "failures": 0,
+        "rps": 0.101,
+        "p50_ms": 9100.0,
+        "p95_ms": 13705.0
+      },
+      "photo_poll": {
+        "count": 103,
+        "failures": 0,
+        "rps": 1.73,
+        "p50_ms": 2.0,
+        "p95_ms": 5.0
+      },
+      "photo_submit": {
+        "count": 6,
+        "failures": 0,
+        "rps": 0.101,
+        "p50_ms": 2.0,
+        "p95_ms": 2.0
+      }
+    },
+    "worker": {
+      "mode": "A",
+      "queue": 0,
+      "peakQueue": 2,
+      "completed": 6,
+      "failed": 0,
+      "stopped": true
+    }
+  },
+  {
+    "label": "10rps_N",
+    "mode": "N",
+    "target_chat_rps": 10,
+    "duration_s": 60,
+    "locust_exit": 0,
+    "metrics": {
+      "chat": {
+        "count": 560,
+        "failures": 0,
+        "rps": 9.426,
+        "p50_ms": 2002.0,
+        "p95_ms": 2002.0
+      }
+    },
+    "worker": {
+      "mode": "N",
+      "queue": 0,
+      "peakQueue": 0,
+      "completed": 0,
+      "failed": 0,
+      "stopped": true
+    }
+  },
+  {
+    "label": "10rps_S",
+    "mode": "S",
+    "target_chat_rps": 10,
+    "duration_s": 60,
+    "locust_exit": 1,
+    "metrics": {
+      "chat": {
+        "count": 556,
+        "failures": 0,
+        "rps": 9.358,
+        "p50_ms": 2001.0,
+        "p95_ms": 2001.0
+      },
+      "photo_complete": {
+        "count": 15,
+        "failures": 4,
+        "rps": 0.252,
+        "p50_ms": 5100.0,
+        "p95_ms": 5171.0
+      },
+      "photo_submit": {
+        "count": 15,
+        "failures": 4,
+        "rps": 0.252,
+        "p50_ms": 5100.0,
+        "p95_ms": 5171.0
+      }
+    },
+    "worker": {
+      "mode": "S",
+      "queue": 0,
+      "peakQueue": 0,
+      "completed": 0,
+      "failed": 0,
+      "stopped": true
+    }
+  },
+  {
+    "label": "10rps_A",
+    "mode": "A",
+    "target_chat_rps": 10,
+    "duration_s": 60,
+    "locust_exit": 0,
+    "metrics": {
+      "chat": {
+        "count": 556,
+        "failures": 0,
+        "rps": 9.327,
+        "p50_ms": 2001.0,
+        "p95_ms": 2001.0
+      },
+      "photo_complete": {
+        "count": 11,
+        "failures": 0,
+        "rps": 0.185,
+        "p50_ms": 10000.0,
+        "p95_ms": 25000.0
+      },
+      "photo_poll": {
+        "count": 321,
+        "failures": 0,
+        "rps": 5.385,
+        "p50_ms": 2.0,
+        "p95_ms": 6.0
+      },
+      "photo_submit": {
+        "count": 15,
+        "failures": 0,
+        "rps": 0.252,
+        "p50_ms": 3.0,
+        "p95_ms": 5.0
+      }
+    },
+    "worker": {
+      "mode": "A",
+      "queue": 3,
+      "peakQueue": 4,
+      "completed": 11,
+      "failed": 0,
+      "stopped": true
+    }
+  }
+]

@@ -544,9 +544,74 @@ function drawCover(context, image, x, y, width, height) {
     cropWidth, cropHeight, x, y, width, height)
 }
 
-request('/api/couple/status', 'GET').then(({ enabled }) => {
+let coupleAsyncEnabled = false
+const photoJobKey = 'onlyyou-couple-job-' + (account.sub || state.sessionId) + '-' + (selected || 'primary')
+
+async function showCoupleResult(encoded, type, output) {
+  if (!/^image\/(png|jpeg|webp)$/.test(type) || typeof encoded !== 'string') throw Error('生圖服務未回傳可用圖片。')
+  const original = 'data:' + type + ';base64,' + encoded
+  const generated = new Image()
+  generated.src = original
+  await generated.decode()
+  const card = document.createElement('canvas')
+  card.width = 1024
+  card.height = 840
+  const context = card.getContext('2d')
+  drawCover(context, generated, 0, 0, 1024, 768)
+  context.fillStyle = '#f8e3ec'
+  context.fillRect(0, 768, 1024, 72)
+  context.fillStyle = '#53253e'
+  context.font = 'bold 42px Georgia, "Microsoft JhengHei", serif'
+  context.textAlign = 'center'
+  context.fillText('OnlyYou ♡ ' + state.partner.name, 512, 816, 970)
+  const preview = new Image()
+  preview.src = card.toDataURL('image/png')
+  preview.alt = 'AI 生成的雙人合照卡'
+  const photoDownload = document.createElement('a')
+  photoDownload.href = original
+  photoDownload.download = 'onlyyou-couple.' + ({ 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' })[type]
+  photoDownload.textContent = '下載原始合照'
+  const cardDownload = document.createElement('a')
+  cardDownload.href = preview.src
+  cardDownload.download = 'onlyyou-couple-card.png'
+  cardDownload.textContent = '下載合照卡'
+  const links = document.createElement('span')
+  links.className = 'photo-downloads'
+  links.append(photoDownload, cardDownload)
+  output.replaceChildren(preview, links)
+}
+
+async function waitForCouple(id, output) {
+  for (let i = 0; i < 240; i++) {
+    const job = await request('/api/couple/jobs/' + id, 'GET', undefined, 15000)
+    if (job.status === 'completed') {
+      await showCoupleResult(job.image, job.type, output)
+      sessionStorage.removeItem(photoJobKey)
+      return
+    }
+    if (job.status === 'failed') {
+      sessionStorage.removeItem(photoJobKey)
+      throw Error(job.error || '合照生成失敗，請重新提交。')
+    }
+    output.textContent = job.status === 'queued' ? '合照已排隊，正在等待處理…' : '正在生成合照（第 ' + job.attempt + ' 次嘗試）…'
+    await new Promise(resolve => setTimeout(resolve, 2000))
+  }
+  output.textContent = '合照仍在處理。重新整理頁面即可繼續查看進度。'
+}
+
+request('/api/couple/status', 'GET').then(({ enabled, asyncEnabled, provider }) => {
+  coupleAsyncEnabled = Boolean(asyncEnabled)
   $('#photo-form button.primary').disabled = !enabled
   if (!enabled) $('#photo-result').textContent = 'AI 合照服務尚未啟用，請使用團隊驗收站。'
+  else if (provider === 'mock') $('#photo-result').textContent = '目前為壓測模式：合照圖片是模擬輸出。'
+  const pending = sessionStorage.getItem(photoJobKey)
+  if (enabled && asyncEnabled && pending) {
+    const button = $('#photo-form button.primary')
+    button.disabled = true
+    waitForCouple(pending, $('#photo-result'))
+      .catch(error => { $('#photo-result').textContent = error.message })
+      .finally(() => { button.disabled = false })
+  }
 }).catch(() => { $('#photo-result').textContent = '目前無法確認 AI 合照服務狀態。' })
 
 $('#photo-form').addEventListener('submit', async event => {
@@ -575,40 +640,15 @@ $('#photo-form').addEventListener('submit', async event => {
     uploadContext.fillRect(0, 0, upload.width, upload.height)
     uploadContext.drawImage(user, 0, 0, upload.width, upload.height)
     const userImage = upload.toDataURL('image/jpeg', 0.88).split(',')[1]
-    const { image: encoded, type } = await request('/api/couple', 'POST', {
-      userImage, style: $('#photo-style').value
-    }, 55000)
-    if (!/^image\/(png|jpeg|webp)$/.test(type) || typeof encoded !== 'string') throw Error('生圖服務未回傳可用圖片。')
-    const original = 'data:' + type + ';base64,' + encoded
-    const generated = new Image()
-    generated.src = original
-    await generated.decode()
-    const card = document.createElement('canvas')
-    card.width = 1024
-    card.height = 840
-    const context = card.getContext('2d')
-    drawCover(context, generated, 0, 0, 1024, 768)
-    context.fillStyle = '#f8e3ec'
-    context.fillRect(0, 768, 1024, 72)
-    context.fillStyle = '#53253e'
-    context.font = 'bold 42px Georgia, "Microsoft JhengHei", serif'
-    context.textAlign = 'center'
-    context.fillText('OnlyYou ♡ ' + state.partner.name, 512, 816, 970)
-    const preview = new Image()
-    preview.src = card.toDataURL('image/png')
-    preview.alt = 'AI 生成的雙人合照卡'
-    const photoDownload = document.createElement('a')
-    photoDownload.href = original
-    photoDownload.download = 'onlyyou-couple.' + ({ 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' })[type]
-    photoDownload.textContent = '下載原始合照'
-    const cardDownload = document.createElement('a')
-    cardDownload.href = preview.src
-    cardDownload.download = 'onlyyou-couple-card.png'
-    cardDownload.textContent = '下載合照卡'
-    const links = document.createElement('span')
-    links.className = 'photo-downloads'
-    links.append(photoDownload, cardDownload)
-    output.replaceChildren(preview, links)
+    const input = { userImage, style: $('#photo-style').value }
+    if (coupleAsyncEnabled) {
+      const job = await request('/api/couple/jobs', 'POST', input, 20000)
+      sessionStorage.setItem(photoJobKey, job.id)
+      await waitForCouple(job.id, output)
+    } else {
+      const { image, type } = await request('/api/couple', 'POST', input, 55000)
+      await showCoupleResult(image, type, output)
+    }
   } catch (error) {
     output.textContent = error.name === 'TimeoutError' ? '生成等候逾時，請稍後重試。' : error.message
   } finally {

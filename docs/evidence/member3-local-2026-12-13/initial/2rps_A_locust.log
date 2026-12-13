@@ -1,0 +1,29 @@
+[2026-12-13 17:20:21,127] hongjiayudeMacBook-Pro/INFO/locust.main: Starting Locust 2.48.0
+[2026-12-13 17:20:21,130] hongjiayudeMacBook-Pro/INFO/locust.main: Run time limit set to 60 seconds
+[2026-12-13 17:20:21,131] hongjiayudeMacBook-Pro/INFO/locust.runners: Ramping to 5 users at a rate of 5.00 per second
+[2026-12-13 17:20:21,131] hongjiayudeMacBook-Pro/INFO/locust.runners: All users spawned: {"ChatUser": 4, "PhotoUser": 1} (5 total users)
+[2026-12-13 17:21:20,873] hongjiayudeMacBook-Pro/INFO/locust.main: --run-time limit reached, shutting down
+[2026-12-13 17:21:20,928] hongjiayudeMacBook-Pro/INFO/locust.main: Shutting down (exit code 0)
+Type     Name                                                                          # reqs      # fails |    Avg     Min     Max    Med |   req/s  failures/s
+--------|----------------------------------------------------------------------------|-------|-------------|-------|-------|-------|-------|--------|-----------
+POST     chat                                                                             116     0(0.00%) |   2008    2003    2045   2003 |    1.95        0.00
+PHOTO    photo_complete                                                                     3     0(0.00%) |   5596    5590    5600   5600 |    0.05        0.00
+GET      photo_poll                                                                        36     0(0.00%) |      3       0      14      2 |    0.61        0.00
+POST     photo_submit                                                                       3     0(0.00%) |      7       2      14      4 |    0.05        0.00
+POST     setup_portrait                                                                     1     0(0.00%) |      1       1       1      1 |    0.02        0.00
+POST     setup_session                                                                      5     0(0.00%) |      4       3       6      4 |    0.08        0.00
+--------|----------------------------------------------------------------------------|-------|-------------|-------|-------|-------|-------|--------|-----------
+         Aggregated                                                                       164     0(0.00%) |   1523       0    5600   2000 |    2.76        0.00
+
+Response time percentiles (approximated)
+Type     Name                                                                                  50%    66%    75%    80%    90%    95%    98%    99%  99.9% 99.99%   100% # reqs
+--------|--------------------------------------------------------------------------------|--------|------|------|------|------|------|------|------|------|------|------|------
+POST     chat                                                                                 2003   2003   2003   2003   2003   2003   2003   2003   2003   2003   2003    116
+PHOTO    photo_complete                                                                       5600   5600   5600   5600   5600   5600   5600   5600   5600   5600   5600      3
+GET      photo_poll                                                                              2      4      4      4      6     13     14     14     14     14     14     36
+POST     photo_submit                                                                            4      4     14     14     14     14     14     14     14     14     14      3
+POST     setup_portrait                                                                          1      1      1      1      1      1      1      1      1      1      1      1
+POST     setup_session                                                                           4      4      4      6      6      6      6      6      6      6      6      5
+--------|--------------------------------------------------------------------------------|--------|------|------|------|------|------|------|------|------|------|------|------
+         Aggregated                                                                           2000   2000   2000   2000   2000   2000   2000   5600   5600   5600   5600    164
+

@@ -10,7 +10,7 @@ OnlyYou 是一個粉色系的伴侶聊天室 Web Service，讓使用者自訂角
 | 生成角色肖像 | 在伴侶設定輸入外觀描述後手動生成。啟用時由 Cloudflare Workers AI 的 FLUX.2 [klein] 4B 出圖，S3 保存圖片，DynamoDB 會話記錄肖像識別碼。角色卡、頭像及合照卡共用這張圖。 |
 | 文字聊天 | 後端設定 Cloudflare Workers AI 憑證後，Gemma 4 會參考同一會話最近四輪對話，以繁體中文回覆。完成一輪對話增加 2 點好感度。本機也可使用模擬聊天。 |
 | 語音聊天 | 支援瀏覽器語音辨識和回覆朗讀。功能取決於瀏覽器、權限和連線環境，公開 HTTP 下的麥克風功能可能受限。 |
-| AI 合照 | 先生成角色肖像，再上傳自己的照片，選擇「真人・自然寫真」或「Q 版・可愛漫畫」。後端用 Cloudflare FLUX.2 [klein] 4B 將兩人生成在同一個場景，頁面可下載原始合照與 OnlyYou 合照卡。上傳照片只用於這次請求，不存入 S3。需啟用肖像服務。 |
+| AI 合照 | 先生成角色肖像，再上傳自己的照片，選擇「真人・自然寫真」或「Q 版・可愛漫畫」。後端用 Cloudflare FLUX.2 [klein] 4B 將兩人生成在同一個場景，頁面可下載原始合照與 OnlyYou 合照卡。同步模式不儲存上傳照片；啟用 SQS 背景工作後，私人 S3 會暫存輸入並保存結果，依生命週期設定刪除。需啟用肖像服務。 |
 | 排程訊息 | 設定或取消伴侶訊息。開著頁面時，到期就送達。關頁期間到期的訊息會在重新開啟後補送。 |
 | 會話資料 | 角色設定、好感度和新對話由後端儲存。開發時可用 SQLite，設定 DynamoDB 後多台 App 可共用會話。排程和升級前的聊天記錄留在原瀏覽器。 |
 | 帳號登入 | 設定 Cognito 後，從原本聊天的瀏覽器登入並選擇連結訪客對話。同一帳號在另一台裝置登入即可接續聊天。 |
@@ -27,6 +27,7 @@ npm.cmd start
 
 - [server.mjs](server.mjs) 提供靜態頁面、健康檢查、聊天與會話 API。本機設定伺服器環境變數 `CLOUDFLARE_ACCOUNT_ID` 和 `CLOUDFLARE_API_TOKEN` 後，重新啟動即可使用 Gemma；合照還需要 `ONLYYOU_PORTRAIT_BUCKET` 和可讀取肖像的 AWS 憑證。無憑證時預設使用模擬聊天。壓測時可設定 `ONLYYOU_CHAT_PROVIDER=mock`，並用 `MOCK_CHAT_DELAY_MS` 調整模擬延遲。
 - [組員 2 聊天與資料](docs/member2-chat.md) 包含 DynamoDB 資料設計、本機建表、雙程序容錯驗收及與組員 1 的整合步驟。
+- [組員 3 AI 合照與非同步效能](docs/member3-chat.md) 包含真人／Q 版合照、SQS 驗收步驟、Locust 本機對照結果與成本估算；原始 CSV 在文件連結的 `docs/evidence/`。
 - [public/](public/) 包含聊天介面、粉色響應式版面、原創示範肖像和瀏覽器互動。
 
 ## EC2 部署
@@ -92,7 +93,7 @@ flowchart LR
 - App 由 EC2 Auto Scaling Group 跨可用區執行，外部會話寫入 DynamoDB。ALB 以 /health 檢查服務。靜態檔可移至 S3，維持同源 API 路徑。
 - ALB security group 限制 CloudFront origin-facing prefix list，並在 ALB listener 驗證 CloudFront 的自訂來源標頭，以區分不同 distribution。App 在 8000 僅允許 ALB security group。Worker 不開入站，主動拉 SQS，各角色使用獨立 IAM 權限。
 - 私有子網使用 S3 與 DynamoDB Gateway Endpoints。完整實驗架構依提案規劃每個 AZ 配置 NAT Gateway。NAT 按運行時間與處理流量計費，費率與預算應以實驗區域和 Learner Lab 為準。[AWS NAT Gateway 定價](https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateway-pricing.html)
-- 壓測使用兩秒模擬回覆。AI 合照目前同步生成；SQS 合照背景工作、EventBridge 雲端排程和多 Region 備援仍待實作。
+- 壓測使用兩秒模擬聊天回覆。AI 合照提供同步 API 與 SQS 背景工作程式；組員 3 已建立測試主佇列、DLQ、私人合照桶與測試 DynamoDB 表，並在隔離 EC2 完成 N／S／A 的 AWS 60 秒對照。5 RPS 三組的原始 Locust CSV、結果圖、同一 job ID 的 DynamoDB 完成狀態與 S3 結果物件，以及假設下的 EC2＋SQS 成本對照均已記錄。EventBridge 雲端排程和多 Region 備援仍待實作。
 
 ### 實驗設計
 
@@ -100,11 +101,11 @@ flowchart LR
 |---|---|---|
 | 聊天擴展性 | Locust 分別以 10、50、100 位虛擬使用者請求 /api/chat，每組使用同樣的兩秒 Mock Bedrock，比較固定 EC2 與 ASG | Locust p95 及錯誤率，配合 CloudWatch EC2 實例數時間線 |
 | 會話容錯 | 兩個 AZ 各有健康 App，持續對話時停止其中一台實例，透過 ALB 繼續發送與讀取會話 | 故障期間請求錯誤率、恢復時間、已確認寫入訊息的保存率，保留 ALB target 健康狀態截圖 |
-| 合照效能與成本 | 同一模型、輸入量及聊天／合照比例下，比較同步生成與 SQS + EC2 Worker | 聊天 p95、從提交到完成的圖片時間、實驗期間 EC2 與 SQS 成本 / 成功合照數，另記模型費用 |
+| 合照效能與成本（組員 3） | 約 5 聊天 RPS 下比較無生圖、同步生成與 SQS + EC2 Worker；聊天與生圖使用相同固定延遲模擬 | 聊天 p95、提交及完整圖片完成時間、成功數與假設下的 EC2＋SQS 每張成本。[組員 3 實驗紀錄](docs/member3-chat.md#二第三個實驗同步非同步與無生圖) · [結果圖](docs/evidence/member3-aws-2026-12-13/prelim/5rps-comparison.png) |
 
 - **聊天擴展性已實測。** 六輪 Locust 測試涵蓋固定兩台與允許擴容兩組，各跑 10／50／100 人。CloudWatch 與 ASG Activity 記錄到健康主機數由 2 台增至 3 台。在 100 人、兩秒模擬回覆下，兩組的 p95 都是 2.10 秒，吞吐量都是 33.07 req/s。
 - **會話容錯已實測。** 確認一台 EC2 停機後，另一台成功接續 60 輪新對話。全程 72 輪已確認對話均可讀回。 [雙 AZ 容錯紀錄](docs/member2-chat.md#aws-雙-az-容錯實測)
-- **合照效能與成本**仍待實測。
+- **組員 3 合照效能與成本對照已整理。** 隔離 EC2 的 AWS SQS／S3／DynamoDB 模擬測試中，約 5 聊天 RPS 的 N／S／A 聊天 p95 為 2.0／2.1／2.0 秒，三組聊天均零失敗；S/A 各完成 6/6 張，非同步提交較快、完整取圖較慢。另依公開價格估算新增 Worker＋SQS 每張成本；這是短時間、少量圖片的架構對照，高負載仍有未完成工作。[結果圖](docs/evidence/member3-aws-2026-12-13/prelim/5rps-comparison.png) · [報告與成本假設](docs/member3-chat.md#二第三個實驗同步非同步與無生圖) · [原始 CSV](docs/member3-chat.md#aws-sqs-實測中負載主對照與其他負載紀錄) · [單筆工作證據](docs/evidence/member3-aws-2026-12-13/job-completed.json)。真實模型的非同步操作與下載仍未驗收。
 
 ### Learner Lab 待確認與替代方案
 
@@ -120,4 +121,4 @@ flowchart LR
 | 自訂 IAM App／Worker 角色 | 課程限制自訂角色，EC2 使用預建的 LabInstanceProfile。 |
 | NAT Gateway、Gateway Endpoints | 兩個 AZ 各有一個 NAT Gateway。S3 與 DynamoDB 端點已綁定兩個私有子網的路由表。 |
 | DynamoDB、ALB、ASG、CloudWatch | 已用於正式部署或雙 AZ、擴展性實驗。 |
-| SQS／DLQ、SNS | 合照背景工作與通知尚待整合驗證。 |
+| SQS／DLQ、SNS | 合照背景工作與 DLQ 程式已完成，組員 3 已建立測試資源並完成模擬圖片的 AWS SQS 對照；同一 job ID 的 DynamoDB 完成狀態與 S3 結果已保存，真實模型非同步處理與 DLQ 故障注入尚未驗收。SNS 通知尚未整合。 |

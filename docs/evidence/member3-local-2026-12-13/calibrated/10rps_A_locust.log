@@ -1,0 +1,29 @@
+[2026-12-13 17:37:43,809] hongjiayudeMacBook-Pro/INFO/locust.main: Starting Locust 2.48.0
+[2026-12-13 17:37:43,812] hongjiayudeMacBook-Pro/INFO/locust.main: Run time limit set to 60 seconds
+[2026-12-13 17:37:43,813] hongjiayudeMacBook-Pro/INFO/locust.runners: Ramping to 25 users at a rate of 5.00 per second
+[2026-12-13 17:37:47,834] hongjiayudeMacBook-Pro/INFO/locust.runners: All users spawned: {"ChatUser": 21, "PhotoUser": 4} (25 total users)
+[2026-12-13 17:38:43,591] hongjiayudeMacBook-Pro/INFO/locust.main: --run-time limit reached, shutting down
+[2026-12-13 17:38:48,762] hongjiayudeMacBook-Pro/INFO/locust.main: Shutting down (exit code 0)
+Type     Name                                                                          # reqs      # fails |    Avg     Min     Max    Med |   req/s  failures/s
+--------|----------------------------------------------------------------------------|-------|-------------|-------|-------|-------|-------|--------|-----------
+POST     chat                                                                             605     0(0.00%) |   2005    2000    2030   2000 |    9.32        0.00
+PHOTO    photo_complete                                                                    12     0(0.00%) |  12523    5567   20286  14000 |    0.18        0.00
+GET      photo_poll                                                                       309     0(0.00%) |      2       0      17      2 |    4.76        0.00
+POST     photo_submit                                                                      12     0(0.00%) |      2       1       5      3 |    0.18        0.00
+POST     setup_portrait                                                                     4     0(0.00%) |      2       1       2      2 |    0.06        0.00
+POST     setup_session                                                                     25     0(0.00%) |      6       3       9      7 |    0.38        0.00
+--------|----------------------------------------------------------------------------|-------|-------------|-------|-------|-------|-------|--------|-----------
+         Aggregated                                                                       967     0(0.00%) |   1411       0   20286   2000 |   14.89        0.00
+
+Response time percentiles (approximated)
+Type     Name                                                                                  50%    66%    75%    80%    90%    95%    98%    99%  99.9% 99.99%   100% # reqs
+--------|--------------------------------------------------------------------------------|--------|------|------|------|------|------|------|------|------|------|------|------
+POST     chat                                                                                 2000   2000   2000   2000   2000   2000   2000   2000   2000   2000   2000    605
+PHOTO    photo_complete                                                                      14000  14000  17000  17000  20000  20000  20000  20000  20000  20000  20000     12
+GET      photo_poll                                                                              2      2      2      3      3      4      5      6     17     17     17    309
+POST     photo_submit                                                                            3      3      4      4      4      5      5      5      5      5      5     12
+POST     setup_portrait                                                                          2      2      2      2      2      2      2      2      2      2      2      4
+POST     setup_session                                                                           7      7      8      9      9      9      9      9      9      9      9     25
+--------|--------------------------------------------------------------------------------|--------|------|------|------|------|------|------|------|------|------|------|------
+         Aggregated                                                                           2000   2000   2000   2000   2000   2000   2000   8100  20000  20000  20000    967
+

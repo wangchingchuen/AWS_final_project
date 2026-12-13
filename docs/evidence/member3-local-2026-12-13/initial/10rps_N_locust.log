@@ -1,0 +1,21 @@
+[2026-12-13 17:24:25,920] hongjiayudeMacBook-Pro/INFO/locust.main: Starting Locust 2.48.0
+[2026-12-13 17:24:25,923] hongjiayudeMacBook-Pro/INFO/locust.main: Run time limit set to 60 seconds
+[2026-12-13 17:24:25,923] hongjiayudeMacBook-Pro/INFO/locust.runners: Ramping to 20 users at a rate of 5.00 per second
+[2026-12-13 17:24:28,942] hongjiayudeMacBook-Pro/INFO/locust.runners: All users spawned: {"ChatUser": 20} (20 total users)
+[2026-12-13 17:25:25,696] hongjiayudeMacBook-Pro/INFO/locust.main: --run-time limit reached, shutting down
+[2026-12-13 17:25:25,765] hongjiayudeMacBook-Pro/INFO/locust.main: Shutting down (exit code 0)
+Type     Name                                                                          # reqs      # fails |    Avg     Min     Max    Med |   req/s  failures/s
+--------|----------------------------------------------------------------------------|-------|-------------|-------|-------|-------|-------|--------|-----------
+POST     chat                                                                             560     0(0.00%) |   2007    2002    2033   2002 |    9.43        0.00
+POST     setup_session                                                                     20     0(0.00%) |      7       2      12      7 |    0.34        0.00
+--------|----------------------------------------------------------------------------|-------|-------------|-------|-------|-------|-------|--------|-----------
+         Aggregated                                                                       580     0(0.00%) |   1938       2    2033   2000 |    9.76        0.00
+
+Response time percentiles (approximated)
+Type     Name                                                                                  50%    66%    75%    80%    90%    95%    98%    99%  99.9% 99.99%   100% # reqs
+--------|--------------------------------------------------------------------------------|--------|------|------|------|------|------|------|------|------|------|------|------
+POST     chat                                                                                 2002   2002   2002   2002   2002   2002   2002   2002   2002   2002   2002    560
+POST     setup_session                                                                           7      8     10     10     12     12     12     12     12     12     12     20
+--------|--------------------------------------------------------------------------------|--------|------|------|------|------|------|------|------|------|------|------|------
+         Aggregated                                                                           2000   2000   2000   2000   2000   2000   2000   2000   2000   2000   2000    580
+

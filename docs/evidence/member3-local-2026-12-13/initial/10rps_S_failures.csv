@@ -1,0 +1,3 @@
+Method,Name,Error,Occurrences,First Seen,Last Seen
+PHOTO,photo_complete,Exception('photo HTTP 429'),4,2026-12-13T09:25:53Z,2026-12-13T09:26:20Z
+POST,photo_submit,CatchResponseError('photo HTTP 429'),4,2026-12-13T09:25:53Z,2026-12-13T09:26:20Z

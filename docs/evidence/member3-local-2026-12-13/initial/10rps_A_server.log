@@ -1,0 +1,14 @@
+{"mode":"A","port":8765,"pid":16107,"ready":true}
+{"mode":"A","queue":0,"peakQueue":1,"completed":0,"failed":0}
+{"mode":"A","queue":1,"peakQueue":1,"completed":1,"failed":0}
+{"mode":"A","queue":0,"peakQueue":1,"completed":2,"failed":0}
+{"mode":"A","queue":1,"peakQueue":2,"completed":3,"failed":0}
+{"mode":"A","queue":0,"peakQueue":2,"completed":4,"failed":0}
+{"mode":"A","queue":3,"peakQueue":3,"completed":5,"failed":0}
+{"mode":"A","queue":3,"peakQueue":4,"completed":6,"failed":0}
+{"mode":"A","queue":2,"peakQueue":4,"completed":7,"failed":0}
+{"mode":"A","queue":1,"peakQueue":4,"completed":8,"failed":0}
+{"mode":"A","queue":0,"peakQueue":4,"completed":9,"failed":0}
+{"mode":"A","queue":3,"peakQueue":4,"completed":10,"failed":0}
+{"mode":"A","queue":4,"peakQueue":4,"completed":10,"failed":0}
+{"mode":"A","queue":3,"peakQueue":4,"completed":11,"failed":0,"stopped":true}

@@ -1,0 +1,17 @@
+[Unit]
+Description=OnlyYou couple photo SQS worker
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=ec2-user
+WorkingDirectory=/opt/onlyyou
+EnvironmentFile=/etc/onlyyou/production.env
+ExecStart=/usr/bin/env node scripts/couple-worker.mjs
+Restart=always
+RestartSec=10s
+TimeoutStopSec=30s
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target
