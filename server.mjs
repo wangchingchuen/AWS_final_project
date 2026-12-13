@@ -1,4 +1,5 @@
-﻿import { createServer } from 'node:http'
+﻿
+import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
@@ -6,10 +7,12 @@ import { chat, ChatError, identifier, openSession, registerRoom, updatePartner }
 import { gemmaReply, workersCredentials } from './chat/workers-ai.mjs'
 import { cognitoAuth } from './chat/cognito.mjs'
 import { roomStore } from './chat/accounts.mjs'
+import { scheduleApi, isSchedulePath } from './chat/schedule-api.mjs'
 
 const files = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
+  ['/schedule.js', ['schedule.js', 'text/javascript; charset=utf-8']],
   ['/shares.js', ['shares.js', 'text/javascript; charset=utf-8']],
   ['/style.css', ['style.css', 'text/css; charset=utf-8']],
   ['/partner.jpg', ['partner.jpg', 'image/jpeg']]
@@ -35,7 +38,7 @@ async function readBody(request, maxBytes = 8192) {
   throw new ChatError(400, '請提供 JSON 物件。')
 }
 
-async function api(request, path, { store: database, delay, portraits, couples, coupleJobs, coupleProvider, generateReply, auth, weekly, shares }, response) {
+async function api(request, path, { store: database, delay, portraits, couples, coupleJobs, coupleProvider, generateReply, auth, weekly, shares, scheduleStore, scheduleWorker }, response) {
   const header = request.headers['x-session-id']
   const method = request.method
   if (path === '/api/portraits/status' && method === 'GET') return { enabled: Boolean(portraits) }
@@ -45,7 +48,7 @@ async function api(request, path, { store: database, delay, portraits, couples, 
   }
   if (path === '/api/chat/status' && method === 'GET') return { provider: generateReply ? 'gemma' : 'mock' }
   if (path === '/api/account/status' && method === 'GET') {
-    if (!auth) return { enabled: false }
+    if (!auth) return { enabled: false, cloudSchedule: false }
     let identity
     try { identity = await auth.identity(request) }
     catch (error) {
@@ -54,7 +57,8 @@ async function api(request, path, { store: database, delay, portraits, couples, 
     }
     const room = identity && await database.read(identity.account, 'ROOM')
     return { enabled: true, origin: auth.origin, sub: identity?.sub ?? null,
-      weeklyReport: Boolean(weekly), turnSharing: Boolean(shares), adoptedGuest: Boolean(room && room === header) }
+      weeklyReport: Boolean(weekly), turnSharing: Boolean(shares), adoptedGuest: Boolean(room && room === header),
+      cloudSchedule: Boolean(identity && room && scheduleStore && scheduleWorker) }
   }
   const identity = await auth?.identity(request)
   const viewer = request.headers['x-onlyyou-viewer']
@@ -89,6 +93,16 @@ async function api(request, path, { store: database, delay, portraits, couples, 
   if (primary && accountRoom !== primary && !(await getRooms()).includes(accountRoom)) {
     throw new ChatError(404, '找不到聊天室。')
   }
+
+  // Member 4: reuse existing identity, origin and room authorization.
+  if (isSchedulePath(path)) {
+    return scheduleApi({
+      method, path, identity, accountRoom, store,
+      scheduleStore, scheduleWorker,
+      readBody: () => readBody(request)
+    })
+  }
+
   if (path === '/api/shares' || path.startsWith('/api/shares/')) {
     if (!identity) throw new ChatError(401, '請先登入分享對話。')
     if (!shares) throw new ChatError(503, '分享功能尚未啟用。')
@@ -184,6 +198,28 @@ async function api(request, path, { store: database, delay, portraits, couples, 
 }
 
 export async function createApp(env = process.env, { portraits, couples, coupleJobs, fetchModel, auth, weekly, shares } = {}) {
+
+  // Member 4: opt-in SQLite or DynamoDB scheduling.
+  const scheduleEnabled = env.ONLYYOU_SCHEDULE_ENABLED === '1'
+  const scheduleTable = env.ONLYYOU_SCHEDULE_TABLE?.trim()
+
+  if (scheduleEnabled && env.DYNAMODB_TABLE) {
+    if (!scheduleTable) {
+      throw Error('DynamoDB 排程需要設定 ONLYYOU_SCHEDULE_TABLE。')
+    }
+
+    if (
+      scheduleTable === env.DYNAMODB_TABLE ||
+      scheduleTable === env.ONLYYOU_SHARE_TABLE
+    ) {
+      throw Error('排程必須使用獨立的 DynamoDB 資料表。')
+    }
+  }
+
+  if (scheduleEnabled && scheduleTable && !env.DYNAMODB_TABLE) {
+    throw Error('DynamoDB 排程需要設定 DYNAMODB_TABLE。')
+  }
+
   if (env.DYNAMODB_ENDPOINT && !env.DYNAMODB_TABLE) throw Error('請設定 DYNAMODB_TABLE。')
   const delay = Number(env.MOCK_CHAT_DELAY_MS ?? 2000)
   if (!Number.isFinite(delay) || delay < 0) throw Error('MOCK_CHAT_DELAY_MS 必須為非負數。')
@@ -223,13 +259,90 @@ export async function createApp(env = process.env, { portraits, couples, coupleJ
     shares = turnShares(dynamoClient(env), env.ONLYYOU_SHARE_TABLE, env.ONLYYOU_SHARE_URL)
   }
   const services = { store, delay, portraits, couples, coupleJobs, coupleProvider, generateReply, auth: auth ?? await cognitoAuth(env), weekly, shares }
+
+  // Member 4: load scheduling only when explicitly enabled.
+  let scheduleStore
+  let scheduleWorker
+
+  if (scheduleEnabled) {
+
+    if (env.DYNAMODB_TABLE) {
+
+      // AWS mode: EventBridge and Lambda execute scheduled jobs.
+      const { DynamoScheduleStore } =
+        await import('./chat/schedule-dynamo.mjs')
+
+      const { dynamoClient } =
+        await import('./chat/dynamo.mjs')
+
+      scheduleStore = new DynamoScheduleStore(
+        scheduleTable,
+        dynamoClient(env)
+      )
+
+      services.scheduleStore = scheduleStore
+      services.scheduleWorker = scheduleStore
+
+      console.log(
+        '[Schedule] DynamoDB scheduling enabled'
+      )
+
+    } else {
+
+      // Local mode: SQLite and background worker.
+      const { ScheduleStore } =
+        await import('./chat/schedule-store.mjs')
+
+      const { ScheduleWorker } =
+        await import('./chat/schedule-worker.mjs')
+
+      scheduleStore = new ScheduleStore(
+        env.ONLYYOU_SCHEDULE_DB_PATH ??
+        './onlyyou-schedule.sqlite'
+      )
+
+      try {
+        scheduleWorker = new ScheduleWorker(
+          scheduleStore,
+          1000
+        )
+      } catch (error) {
+        scheduleStore.close()
+        throw error
+      }
+
+      services.scheduleStore = scheduleStore
+      services.scheduleWorker = scheduleWorker
+
+      console.log(
+        '[Schedule] Backend scheduling enabled'
+      )
+    }
+  }
+
   // Keep target connections open longer than the ALB's 60-second idle timeout.
   const server = createServer({ keepAliveTimeout: 70_000 }, (request, response) => serve(request, response, services).catch(error => {
     if (!(error instanceof ChatError)) console.error('chat storage:', error.name)
     send(response, error instanceof ChatError ? error.status : 503,
       { error: error instanceof ChatError ? error.message : '無法讀寫會話，請稍後重試。' })
   }))
-  server.once('close', () => { store.close(); portraits?.close?.(); coupleJobs?.close?.(); credentials?.close?.(); weekly?.close?.(); shares?.close?.() })
+  // Member 4: start Worker after HTTP server starts listening.
+  server.once('listening', () => {
+    scheduleWorker?.start()
+  })
+
+  // Release scheduling resources and original services.
+  server.once('close', () => {
+    scheduleWorker?.stop()
+    scheduleStore?.close()
+
+    store.close()
+    portraits?.close?.()
+    coupleJobs?.close?.()
+    credentials?.close?.()
+    weekly?.close?.()
+    shares?.close?.()
+  })
   return server
 }
 
