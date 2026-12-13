@@ -20,11 +20,13 @@ function send(response, status, body) {
   response.end(JSON.stringify(body))
 }
 
-async function readBody(request) {
+async function readBody(request, maxBytes = 8192) {
   let body = ''
+  let bytes = 0
   for await (const chunk of request.setEncoding('utf8')) {
+    bytes += Buffer.byteLength(chunk)
+    if (bytes > maxBytes) throw new ChatError(413, '請求內容太大。')
     body += chunk
-    if (body.length > 8192) throw new ChatError(413, '請求內容太大。')
   }
   try {
     const value = JSON.parse(body)
@@ -33,10 +35,11 @@ async function readBody(request) {
   throw new ChatError(400, '請提供 JSON 物件。')
 }
 
-async function api(request, path, { store: database, delay, portraits, generateReply, auth, weekly, shares }, response) {
+async function api(request, path, { store: database, delay, portraits, couples, generateReply, auth, weekly, shares }, response) {
   const header = request.headers['x-session-id']
   const method = request.method
   if (path === '/api/portraits/status' && method === 'GET') return { enabled: Boolean(portraits) }
+  if (path === '/api/couple/status' && method === 'GET') return { enabled: Boolean(couples) }
   if (path === '/api/chat/status' && method === 'GET') return { provider: generateReply ? 'gemma' : 'mock' }
   if (path === '/api/account/status' && method === 'GET') {
     if (!auth) return { enabled: false }
@@ -121,6 +124,18 @@ async function api(request, path, { store: database, delay, portraits, generateR
     return chat(store, accountRoom || identifier(header ?? randomUUID()), await readBody(request), delay, generateReply)
   }
   const id = accountRoom || identifier(header)
+  if (path === '/api/couple' && method === 'POST') {
+    if (!couples) throw new ChatError(503, 'AI 合照服務尚未設定。')
+    const body = await readBody(request, 2 * 1024 * 1024)
+    try {
+      const { bytes, type } = await couples.create(store, id, body)
+      return { image: bytes.toString('base64'), type }
+    } catch (error) {
+      if (error instanceof ChatError) throw error
+      console.error('couple generation:', error.name, error.message)
+      throw new ChatError(503, 'AI 合照暫時無法生成，請稍後再試。')
+    }
+  }
   if (path === '/api/session/portrait' && method === 'POST') {
     if (!portraits) throw new ChatError(503, '肖像服務尚未設定。')
     const body = await readBody(request)
@@ -146,7 +161,7 @@ async function api(request, path, { store: database, delay, portraits, generateR
   throw new ChatError(404, '找不到頁面。')
 }
 
-export async function createApp(env = process.env, { portraits, fetchModel, auth, weekly, shares } = {}) {
+export async function createApp(env = process.env, { portraits, couples, fetchModel, auth, weekly, shares } = {}) {
   if (env.DYNAMODB_ENDPOINT && !env.DYNAMODB_TABLE) throw Error('請設定 DYNAMODB_TABLE。')
   const delay = Number(env.MOCK_CHAT_DELAY_MS ?? 2000)
   if (!Number.isFinite(delay) || delay < 0) throw Error('MOCK_CHAT_DELAY_MS 必須為非負數。')
@@ -159,6 +174,10 @@ export async function createApp(env = process.env, { portraits, fetchModel, auth
     : undefined
   if (!portraits && env.ONLYYOU_PORTRAIT_BUCKET && credentials) {
     portraits = (await import('./chat/portrait-aws.mjs')).awsPortraits(env, credentials)
+  }
+  if (!couples && portraits && credentials) {
+    const { createCoupleService } = await import('./chat/couple.mjs')
+    couples = createCoupleService(portraits, credentials, fetchModel)
   }
   const store = env.DYNAMODB_TABLE
     ? await import('./chat/dynamo.mjs').then(m => m.dynamoStore(env.DYNAMODB_TABLE, m.dynamoClient(env)))
@@ -173,7 +192,7 @@ export async function createApp(env = process.env, { portraits, fetchModel, auth
     const { turnShares } = await import('./chat/shares.mjs')
     shares = turnShares(dynamoClient(env), env.ONLYYOU_SHARE_TABLE, env.ONLYYOU_SHARE_URL)
   }
-  const services = { store, delay, portraits, generateReply, auth: auth ?? await cognitoAuth(env), weekly, shares }
+  const services = { store, delay, portraits, couples, generateReply, auth: auth ?? await cognitoAuth(env), weekly, shares }
   // Keep target connections open longer than the ALB's 60-second idle timeout.
   const server = createServer({ keepAliveTimeout: 70_000 }, (request, response) => serve(request, response, services).catch(error => {
     if (!(error instanceof ChatError)) console.error('chat storage:', error.name)

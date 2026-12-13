@@ -30,6 +30,11 @@ dialog{width:min(440px,calc(100% - 28px));max-height:90dvh;border:1px solid var(
 #share-list button{max-width:100%;text-align:start;overflow-wrap:anywhere}
 #share-dialog [hidden],#space [hidden]{display:none!important}
 
+#photo .primary:disabled{opacity:.55;cursor:not-allowed}
+#photo-result{display:block}
+#photo-result img{max-height:min(34dvh,280px);object-fit:contain;background:#f8e3ec}
+.photo-downloads{display:flex;flex-wrap:wrap;gap:12px}
+
 /* The conversation list, thread, and character details are separate panes. */
 .top {
   height: 66px;

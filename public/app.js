@@ -515,6 +515,11 @@ function drawCover(context, image, x, y, width, height) {
     cropWidth, cropHeight, x, y, width, height)
 }
 
+request('/api/couple/status', 'GET').then(({ enabled }) => {
+  $('#photo-form button.primary').disabled = !enabled
+  if (!enabled) $('#photo-result').textContent = 'AI 合照服務尚未啟用，請使用團隊驗收站。'
+}).catch(() => { $('#photo-result').textContent = '目前無法確認 AI 合照服務狀態。' })
+
 $('#photo-form').addEventListener('submit', async event => {
   event.preventDefault()
   const file = $('#photo-file').files[0]
@@ -526,44 +531,57 @@ $('#photo-form').addEventListener('submit', async event => {
   const button = event.currentTarget.querySelector('.primary')
   const source = URL.createObjectURL(file)
   button.disabled = true
-  output.textContent = '正在製作合照卡…'
+  output.textContent = '正在生成同框合照，請稍候…'
   try {
-    const url = portraitUrl()
-    const [user, partner] = await Promise.all([loadImage(source), url ? loadImage(url) : null])
-    const canvas = document.createElement('canvas')
-    canvas.width = 800
-    canvas.height = 540
-    const context = canvas.getContext('2d')
-    const evening = $('#photo-style').selectedIndex === 1
-    context.fillStyle = evening ? '#362039' : '#f8e3ec'
-    context.fillRect(0, 0, 800, 540)
-    drawCover(context, user, 27, 27, 365, 400)
-    if (partner) {
-      drawCover(context, partner, 408, 27, 365, 400)
-    } else {
-      context.fillStyle = '#efd0e1'
-      context.fillRect(408, 27, 365, 400)
-      context.fillStyle = '#752748'
-      context.font = 'bold 92px "Microsoft JhengHei", sans-serif'
-      context.textAlign = 'center'
-      context.textBaseline = 'middle'
-      context.fillText(Array.from(state.partner.name)[0], 590, 227)
-      context.textBaseline = 'alphabetic'
-    }
-    context.fillStyle = evening ? '#ffe9f3' : '#53253e'
-    context.font = 'bold 42px Georgia, "Microsoft JhengHei"'
+    await ensureSession()
+    if (!state.portrait?.id) throw Error('請先到伴侶設定生成角色肖像。')
+    const user = await loadImage(source).catch(() => { throw Error('無法讀取照片，請改用 JPG、PNG 或 WebP。') })
+    if (user.naturalWidth < 64 || user.naturalHeight < 64) throw Error('照片解析度太低，請換一張。')
+    const scale = Math.min(1, 448 / Math.max(user.naturalWidth, user.naturalHeight))
+    const upload = document.createElement('canvas')
+    upload.width = Math.round(user.naturalWidth * scale)
+    upload.height = Math.round(user.naturalHeight * scale)
+    const uploadContext = upload.getContext('2d')
+    uploadContext.fillStyle = '#fff'
+    uploadContext.fillRect(0, 0, upload.width, upload.height)
+    uploadContext.drawImage(user, 0, 0, upload.width, upload.height)
+    const userImage = upload.toDataURL('image/jpeg', 0.88).split(',')[1]
+    const { image: encoded, type } = await request('/api/couple', 'POST', {
+      userImage, style: $('#photo-style').value
+    }, 55000)
+    if (!/^image\/(png|jpeg|webp)$/.test(type) || typeof encoded !== 'string') throw Error('生圖服務未回傳可用圖片。')
+    const original = 'data:' + type + ';base64,' + encoded
+    const generated = new Image()
+    generated.src = original
+    await generated.decode()
+    const card = document.createElement('canvas')
+    card.width = 1024
+    card.height = 840
+    const context = card.getContext('2d')
+    drawCover(context, generated, 0, 0, 1024, 768)
+    context.fillStyle = '#f8e3ec'
+    context.fillRect(0, 768, 1024, 72)
+    context.fillStyle = '#53253e'
+    context.font = 'bold 42px Georgia, "Microsoft JhengHei", serif'
     context.textAlign = 'center'
-    context.fillText('OnlyYou ♡ ' + state.partner.name, 400, 493, 730)
-    const image = new Image()
-    image.src = canvas.toDataURL('image/png')
-    image.alt = 'OnlyYou 合照卡'
-    const download = document.createElement('a')
-    download.href = image.src
-    download.download = 'onlyyou-couple.png'
-    download.textContent = '下載合照卡'
-    output.replaceChildren(image, download)
-  } catch {
-    output.textContent = '無法讀取這張圖片，請試試 JPG 或 PNG。'
+    context.fillText('OnlyYou ♡ ' + state.partner.name, 512, 816, 970)
+    const preview = new Image()
+    preview.src = card.toDataURL('image/png')
+    preview.alt = 'AI 生成的雙人合照卡'
+    const photoDownload = document.createElement('a')
+    photoDownload.href = original
+    photoDownload.download = 'onlyyou-couple.' + ({ 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' })[type]
+    photoDownload.textContent = '下載原始合照'
+    const cardDownload = document.createElement('a')
+    cardDownload.href = preview.src
+    cardDownload.download = 'onlyyou-couple-card.png'
+    cardDownload.textContent = '下載合照卡'
+    const links = document.createElement('span')
+    links.className = 'photo-downloads'
+    links.append(photoDownload, cardDownload)
+    output.replaceChildren(preview, links)
+  } catch (error) {
+    output.textContent = error.name === 'TimeoutError' ? '生成等候逾時，請稍後重試。' : error.message
   } finally {
     URL.revokeObjectURL(source)
     button.disabled = false

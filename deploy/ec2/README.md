@@ -137,6 +137,12 @@ curl -fsS http://127.0.0.1:8000/health
 
 在 `onlyyou.service` 的 `[Service]` 設定 `Environment=ONLYYOU_PORTRAIT_BUCKET=實際桶名` 和 `Environment=ONLYYOU_CLOUDFLARE_PARAMETER=/onlyyou/cloudflare-workers-ai`。重新載入並重啟服務後，開啟「伴侶設定」，輸入外觀描述，按「生成並套用肖像」。只有外觀描述會送給模型，同一會話的相同描述會重用已儲存的圖。驗收時重新整理頁面、發送聊天並製作合照，核對三處肖像一致。
 
+### 同步 AI 合照
+
+在已生成角色肖像的聊天室開啟「AI 合照」，上傳自己的照片，選擇真人寫真或 Q 版漫畫。App 從私有 S3 讀取該聊天室的肖像，將兩張參考圖縮至 Workers AI 規定的 512×512 以下，以同一個 Cloudflare 憑證呼叫 FLUX.2 [klein] 4B。生成圖片壓縮成 WebP 回傳，使用者可下載原始合照與加上 OnlyYou 標題的 PNG 卡片。上傳照片和生成結果不會存入 S3。
+
+正式站的 Lambda Function URL 轉送程式也必須更新至含 `/api/couple` 專用 2 MiB 請求上限的 [handler.py](../https/handler.py)；舊版轉送程式的 64 KiB 限制會拒絕照片上傳。正式 App 發布包新增 `sharp` 依賴，需在 Amazon Linux 2023 的 `npm ci` 後確認能載入。模型請求最多等待 45 秒，避免超過目前 ALB 的 60 秒閒置時間；SQS 非同步流程仍是後續工作。
+
 ## Cloudflare 對話
 
 伺服器使用相同的 `ONLYYOU_CLOUDFLARE_PARAMETER` 呼叫 Gemma 4。輸入包含伴侶名字、背景、語氣、同一會話最近四輪對話與當前訊息。角色肖像和聊天共用 Workers AI 帳戶額度。執行模擬負載實驗時設定 `ONLYYOU_CHAT_PROVIDER=mock` 並重啟服務即可切換聊天模式。[Gemma API](https://developers.cloudflare.com/workers-ai/models/gemma-4-26b-a4b-it/) · [免費額度](https://developers.cloudflare.com/workers-ai/platform/pricing/)

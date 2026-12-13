@@ -25,9 +25,13 @@ def handler(event, context):
     if method not in {"GET", "PUT", "POST"}:
         return {"statusCode": 405}
     raw_body = event.get("body") or ""
-    if len(raw_body) > 65536:
+    # Couple photos contain a resized image; other API requests keep their small limit.
+    request_limit = 2 * 1024 * 1024 if method == "POST" and path == "/api/couple" else 65536
+    if len(raw_body) > request_limit:
         return {"statusCode": 413}
     body = base64.b64decode(raw_body) if event.get("isBase64Encoded") else raw_body.encode()
+    if len(body) > request_limit:
+        return {"statusCode": 413}
     headers = {k: v for k, v in event["headers"].items() if k.lower() in REQUEST_HEADERS}
     headers["Host"] = request["domainName"]
     if event.get("cookies"):

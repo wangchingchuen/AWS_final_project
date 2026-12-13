@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { ChatError, savePortrait } from './session.mjs'
 
-const model = '@cf/black-forest-labs/flux-2-klein-4b'
+export const imageModel = '@cf/black-forest-labs/flux-2-klein-4b'
 const maxBytes = 8 * 1024 * 1024
 
 export async function renderPortrait({ accountId, token }, description, fetchModel = fetch) {
@@ -10,10 +10,14 @@ export async function renderPortrait({ accountId, token }, description, fetchMod
   form.set('prompt', 'Create a single fictional adult character portrait, head and shoulders, looking at the camera. Soft cinematic lighting, no lettering. Character description: ' + description)
   form.set('width', '768')
   form.set('height', '1024')
-  const response = await fetchModel('https://api.cloudflare.com/client/v4/accounts/' + accountId + '/ai/run/' + model, {
+  const response = await fetchModel('https://api.cloudflare.com/client/v4/accounts/' + accountId + '/ai/run/' + imageModel, {
     method: 'POST', headers: { Authorization: 'Bearer ' + token }, body: form,
     redirect: 'error', signal: AbortSignal.timeout(90000)
   })
+  return generatedImage(response)
+}
+
+export async function generatedImage(response) {
   if (response.status === 429) throw new ChatError(429, '生圖額度或速率已達限制，請稍後再試。')
   if (!response.ok) throw new ChatError(502, '生圖服務未能完成請求，請稍後再試。')
   let bytes
@@ -41,7 +45,7 @@ export function createPortraitService(images, generate) {
       if (!description || description.length > 400) throw new ChatError(400, '請輸入 1 到 400 字的外觀描述。')
       const current = await store.read(sessionId, 'SESSION')
       if (!current) throw new ChatError(404, '找不到會話。')
-      const id = createHash('sha256').update([model, sessionId, description].join('\0')).digest('hex')
+      const id = createHash('sha256').update([imageModel, sessionId, description].join('\0')).digest('hex')
       if (current.portrait?.id === id) return current
       if (busy.has(sessionId) || busy.size >= 3) throw new ChatError(429, '肖像正在生成，請稍後再試。')
       busy.add(sessionId)

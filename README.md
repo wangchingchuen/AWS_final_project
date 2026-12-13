@@ -10,7 +10,7 @@ OnlyYou 是一個粉色系的伴侶聊天室 Web Service，讓使用者自訂角
 | 生成角色肖像 | 在伴侶設定輸入外觀描述後手動生成。啟用時由 Cloudflare Workers AI 的 FLUX.2 [klein] 4B 出圖，S3 保存圖片，DynamoDB 會話記錄肖像識別碼。角色卡、頭像及合照卡共用這張圖。 |
 | 文字聊天 | 後端設定 Cloudflare Workers AI 憑證後，Gemma 4 會參考同一會話最近四輪對話，以繁體中文回覆。完成一輪對話增加 2 點好感度。本機也可使用模擬聊天。 |
 | 語音聊天 | 支援瀏覽器語音辨識和回覆朗讀。功能取決於瀏覽器、權限和連線環境，公開 HTTP 下的麥克風功能可能受限。 |
-| 合照卡 | 在瀏覽器用自己的照片與目前的角色肖像製作合照卡，可選兩種樣式並下載 PNG。照片在瀏覽器內處理。 |
+| AI 合照 | 先生成角色肖像，再上傳自己的照片，選擇「真人・自然寫真」或「Q 版・可愛漫畫」。後端用 Cloudflare FLUX.2 [klein] 4B 將兩人生成在同一個場景，頁面可下載原始合照與 OnlyYou 合照卡。上傳照片只用於這次請求，不存入 S3。需啟用肖像服務。 |
 | 排程訊息 | 設定或取消伴侶訊息。開著頁面時，到期就送達。關頁期間到期的訊息會在重新開啟後補送。 |
 | 會話資料 | 角色設定、好感度和新對話由後端儲存。開發時可用 SQLite，設定 DynamoDB 後多台 App 可共用會話。排程和升級前的聊天記錄留在原瀏覽器。 |
 | 帳號登入 | 設定 Cognito 後，從原本聊天的瀏覽器登入並選擇連結訪客對話。同一帳號在另一台裝置登入即可接續聊天。 |
@@ -25,7 +25,7 @@ npm.cmd start
 
 開啟 [本機 OnlyYou](http://127.0.0.1:8000/)。
 
-- [server.mjs](server.mjs) 提供靜態頁面、健康檢查、聊天與會話 API。本機設定伺服器環境變數 `CLOUDFLARE_ACCOUNT_ID` 和 `CLOUDFLARE_API_TOKEN` 後，重新啟動即可使用 Gemma。無憑證時預設使用模擬聊天。壓測時可設定 `ONLYYOU_CHAT_PROVIDER=mock`，並用 `MOCK_CHAT_DELAY_MS` 調整模擬延遲。
+- [server.mjs](server.mjs) 提供靜態頁面、健康檢查、聊天與會話 API。本機設定伺服器環境變數 `CLOUDFLARE_ACCOUNT_ID` 和 `CLOUDFLARE_API_TOKEN` 後，重新啟動即可使用 Gemma；合照還需要 `ONLYYOU_PORTRAIT_BUCKET` 和可讀取肖像的 AWS 憑證。無憑證時預設使用模擬聊天。壓測時可設定 `ONLYYOU_CHAT_PROVIDER=mock`，並用 `MOCK_CHAT_DELAY_MS` 調整模擬延遲。
 - [組員 2 聊天與資料](docs/member2-chat.md) 包含 DynamoDB 資料設計、本機建表、雙程序容錯驗收及與組員 1 的整合步驟。
 - [public/](public/) 包含聊天介面、粉色響應式版面、原創示範肖像和瀏覽器互動。
 
@@ -92,7 +92,7 @@ flowchart LR
 - App 由 EC2 Auto Scaling Group 跨可用區執行，外部會話寫入 DynamoDB。ALB 以 /health 檢查服務。靜態檔可移至 S3，維持同源 API 路徑。
 - ALB security group 限制 CloudFront origin-facing prefix list，並在 ALB listener 驗證 CloudFront 的自訂來源標頭，以區分不同 distribution。App 在 8000 僅允許 ALB security group。Worker 不開入站，主動拉 SQS，各角色使用獨立 IAM 權限。
 - 私有子網使用 S3 與 DynamoDB Gateway Endpoints。完整實驗架構依提案規劃每個 AZ 配置 NAT Gateway。NAT 按運行時間與處理流量計費，費率與預算應以實驗區域和 Learner Lab 為準。[AWS NAT Gateway 定價](https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateway-pricing.html)
-- 壓測使用兩秒模擬回覆。合照背景工作、EventBridge 雲端排程和多 Region 備援仍待實作。
+- 壓測使用兩秒模擬回覆。AI 合照目前同步生成；SQS 合照背景工作、EventBridge 雲端排程和多 Region 備援仍待實作。
 
 ### 實驗設計
 
@@ -108,11 +108,11 @@ flowchart LR
 
 ### Learner Lab 待確認與替代方案
 
-以下基於本課程提供的 Learner Lab Readme。聊天室可透過 Cloudflare 生成文字與肖像。語音、合照卡與排程由瀏覽器處理。
+以下基於本課程提供的 Learner Lab Readme。聊天室可透過 Cloudflare 生成文字、肖像與 AI 合照。語音、合照卡排版與頁面內排程由瀏覽器處理。
 
 | 提案項目 | 目前狀態 |
 |---|---|
-| Bedrock 文字與合照模型 | 聊天可使用 Cloudflare Gemma 4，肖像可使用 Cloudflare FLUX.2。合照由瀏覽器組成。 |
+| Bedrock 文字與合照模型 | 聊天使用 Cloudflare Gemma 4，肖像與真正同框的 AI 合照使用 Cloudflare FLUX.2。 |
 | CloudFront 與 S3 OAC | CloudFront 未列出。正式 HTTPS 入口由 Lambda 轉送至內部 ALB，EC2 提供網頁，私有 S3 存放肖像及發布包。 |
 | Cognito | 程式支援 Cognito User Pool。啟用環境與測試方式見部署文件。 |
 | Polly、Transcribe | 清單未列出。初版的語音依瀏覽器支援與權限。 |
