@@ -25,8 +25,8 @@ def handler(event, context):
     if method not in {"GET", "PUT", "POST"}:
         return {"statusCode": 405}
     raw_body = event.get("body") or ""
-    # Couple photos contain a resized image; other API requests keep their small limit.
-    request_limit = 2 * 1024 * 1024 if method == "POST" and path == "/api/couple" else 65536
+    # Both sync and queued couple submissions contain a resized image.
+    request_limit = 2 * 1024 * 1024 if method == "POST" and path in ("/api/couple", "/api/couple/jobs") else 65536
     if len(raw_body) > request_limit:
         return {"statusCode": 413}
     body = base64.b64decode(raw_body) if event.get("isBase64Encoded") else raw_body.encode()
