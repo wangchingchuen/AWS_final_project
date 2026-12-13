@@ -1,5 +1,5 @@
 import { DynamoDBClient, GetItemCommand, PutItemCommand } from '@aws-sdk/client-dynamodb'
-import { S3Client, DeleteObjectCommand, GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3'
+import { S3Client, DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3'
 import { SQSClient, DeleteMessageCommand, ReceiveMessageCommand, SendMessageCommand } from '@aws-sdk/client-sqs'
 import { createCoupleJobs } from './couple-jobs.mjs'
 
@@ -56,6 +56,13 @@ export function awsCoupleJobs(env, portraits, credentials, fetchModel = fetch) {
       Key: inputKey(id), Body: bytes, ContentType: 'application/octet-stream', ServerSideEncryption: 'AES256' })),
     readInput: id => readObject(inputKey(id)),
     deleteInput: id => s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: inputKey(id) })),
+    async existsResult(id) {
+      try { await s3.send(new HeadObjectCommand({ Bucket: bucket, Key: resultKey(id) })); return true }
+      catch (error) {
+        if (error.$metadata?.httpStatusCode === 404) return false
+        throw error
+      }
+    },
     putResult: (id, bytes) => s3.send(new PutObjectCommand({ Bucket: bucket,
       Key: resultKey(id), Body: bytes, ContentType: 'image/webp', ServerSideEncryption: 'AES256' })),
     readResult: id => readObject(resultKey(id)),

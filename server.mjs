@@ -35,11 +35,14 @@ async function readBody(request, maxBytes = 8192) {
   throw new ChatError(400, '請提供 JSON 物件。')
 }
 
-async function api(request, path, { store: database, delay, portraits, couples, coupleJobs, generateReply, auth, weekly, shares }, response) {
+async function api(request, path, { store: database, delay, portraits, couples, coupleJobs, coupleProvider, generateReply, auth, weekly, shares }, response) {
   const header = request.headers['x-session-id']
   const method = request.method
   if (path === '/api/portraits/status' && method === 'GET') return { enabled: Boolean(portraits) }
-  if (path === '/api/couple/status' && method === 'GET') return { enabled: Boolean(couples || coupleJobs), asyncEnabled: Boolean(coupleJobs) }
+  if (path === '/api/couple/status' && method === 'GET') return {
+    enabled: Boolean(couples || coupleJobs), asyncEnabled: Boolean(coupleJobs),
+    provider: coupleJobs || couples ? coupleProvider : 'disabled'
+  }
   if (path === '/api/chat/status' && method === 'GET') return { provider: generateReply ? 'gemma' : 'mock' }
   if (path === '/api/account/status' && method === 'GET') {
     if (!auth) return { enabled: false }
@@ -185,6 +188,10 @@ export async function createApp(env = process.env, { portraits, couples, coupleJ
   const delay = Number(env.MOCK_CHAT_DELAY_MS ?? 2000)
   if (!Number.isFinite(delay) || delay < 0) throw Error('MOCK_CHAT_DELAY_MS 必須為非負數。')
   const credentials = await workersCredentials(env)
+  const coupleProvider = env.ONLYYOU_COUPLE_PROVIDER ?? 'cloudflare'
+  if (!['cloudflare', 'mock'].includes(coupleProvider)) throw Error('ONLYYOU_COUPLE_PROVIDER 必須為 cloudflare 或 mock。')
+  const coupleFetch = coupleProvider === 'mock'
+    ? (await import('./chat/couple.mjs')).mockCoupleFetch(env) : fetchModel
   const provider = env.ONLYYOU_CHAT_PROVIDER ?? (credentials ? 'gemma' : 'mock')
   if (!['gemma', 'mock'].includes(provider)) throw Error('ONLYYOU_CHAT_PROVIDER 必須為 gemma 或 mock。')
   if (provider === 'gemma' && !credentials) throw Error('使用 Gemma 需要設定 Cloudflare 憑證。')
@@ -194,12 +201,13 @@ export async function createApp(env = process.env, { portraits, couples, coupleJ
   if (!portraits && env.ONLYYOU_PORTRAIT_BUCKET && credentials) {
     portraits = (await import('./chat/portrait-aws.mjs')).awsPortraits(env, credentials)
   }
-  if (!couples && portraits && credentials) {
+  const coupleEnabled = env.ONLYYOU_COUPLE_ENABLED !== '0'
+  if (!couples && coupleEnabled && portraits && credentials) {
     const { createCoupleService } = await import('./chat/couple.mjs')
-    couples = createCoupleService(portraits, credentials, fetchModel)
+    couples = createCoupleService(portraits, credentials, coupleFetch)
   }
-  if (!coupleJobs && portraits && credentials && env.ONLYYOU_COUPLE_BUCKET && env.ONLYYOU_COUPLE_QUEUE_URL) {
-    coupleJobs = (await import('./chat/couple-jobs-aws.mjs')).awsCoupleJobs(env, portraits, credentials, fetchModel)
+  if (!coupleJobs && coupleEnabled && portraits && credentials && env.ONLYYOU_COUPLE_BUCKET && env.ONLYYOU_COUPLE_QUEUE_URL) {
+    coupleJobs = (await import('./chat/couple-jobs-aws.mjs')).awsCoupleJobs(env, portraits, credentials, coupleFetch)
   }
   const store = env.DYNAMODB_TABLE
     ? await import('./chat/dynamo.mjs').then(m => m.dynamoStore(env.DYNAMODB_TABLE, m.dynamoClient(env)))
@@ -214,7 +222,7 @@ export async function createApp(env = process.env, { portraits, couples, coupleJ
     const { turnShares } = await import('./chat/shares.mjs')
     shares = turnShares(dynamoClient(env), env.ONLYYOU_SHARE_TABLE, env.ONLYYOU_SHARE_URL)
   }
-  const services = { store, delay, portraits, couples, coupleJobs, generateReply, auth: auth ?? await cognitoAuth(env), weekly, shares }
+  const services = { store, delay, portraits, couples, coupleJobs, coupleProvider, generateReply, auth: auth ?? await cognitoAuth(env), weekly, shares }
   // Keep target connections open longer than the ALB's 60-second idle timeout.
   const server = createServer({ keepAliveTimeout: 70_000 }, (request, response) => serve(request, response, services).catch(error => {
     if (!(error instanceof ChatError)) console.error('chat storage:', error.name)

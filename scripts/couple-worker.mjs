@@ -1,13 +1,16 @@
 import { awsPortraits } from '../chat/portrait-aws.mjs'
 import { awsCoupleJobs } from '../chat/couple-jobs-aws.mjs'
 import { workersCredentials } from '../chat/workers-ai.mjs'
+import { mockCoupleFetch } from '../chat/couple.mjs'
 
 const env = process.env
 if (!env.ONLYYOU_PORTRAIT_BUCKET) throw Error('請設定 ONLYYOU_PORTRAIT_BUCKET。')
 const credentials = await workersCredentials(env)
 if (!credentials) throw Error('請設定 Cloudflare 憑證。')
 const portraits = awsPortraits(env, credentials)
-const service = awsCoupleJobs(env, portraits, credentials)
+const provider = env.ONLYYOU_COUPLE_PROVIDER ?? 'cloudflare'
+if (!['cloudflare', 'mock'].includes(provider)) throw Error('ONLYYOU_COUPLE_PROVIDER 必須為 cloudflare 或 mock。')
+const service = awsCoupleJobs(env, portraits, credentials, provider === 'mock' ? mockCoupleFetch(env) : fetch)
 let stopping = false
 process.on('SIGTERM', () => { stopping = true })
 process.on('SIGINT', () => { stopping = true })

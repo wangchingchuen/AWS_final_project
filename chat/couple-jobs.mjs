@@ -61,16 +61,18 @@ export function createCoupleJobs({ jobs, objects, queue, portraits, credentials,
     }, current.version)
     if (!claimed) return false
     try {
-      const [user, partner, secret] = await Promise.all([
-        objects.readInput(id), portraits.read(current.portraitId), credentials.read()
-      ])
-      const [userImage, partnerImage] = await Promise.all([
-        referenceImage(user, 'user'), referenceImage(partner.bytes, 'partner')
-      ])
-      const generated = await renderCouplePhoto(secret, {
-        user: userImage, partner: partnerImage, style: current.style
-      }, fetchModel)
-      await objects.putResult(id, generated.bytes)
+      if (!await objects.existsResult(id)) {
+        const [user, partner, secret] = await Promise.all([
+          objects.readInput(id), portraits.read(current.portraitId), credentials.read()
+        ])
+        const [userImage, partnerImage] = await Promise.all([
+          referenceImage(user, 'user'), referenceImage(partner.bytes, 'partner')
+        ])
+        const generated = await renderCouplePhoto(secret, {
+          user: userImage, partner: partnerImage, style: current.style
+        }, fetchModel)
+        await objects.putResult(id, generated.bytes)
+      }
       const latest = await jobs.read(room, id)
       if (latest?.claimId !== claimId) return false
       const saved = await jobs.replace({

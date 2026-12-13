@@ -570,10 +570,11 @@ async function waitForCouple(id, output) {
   output.textContent = '合照仍在處理。重新整理頁面即可繼續查看進度。'
 }
 
-request('/api/couple/status', 'GET').then(({ enabled, asyncEnabled }) => {
+request('/api/couple/status', 'GET').then(({ enabled, asyncEnabled, provider }) => {
   coupleAsyncEnabled = Boolean(asyncEnabled)
   $('#photo-form button.primary').disabled = !enabled
   if (!enabled) $('#photo-result').textContent = 'AI 合照服務尚未啟用，請使用團隊驗收站。'
+  else if (provider === 'mock') $('#photo-result').textContent = '目前為壓測模式：合照圖片是模擬輸出。'
   const pending = sessionStorage.getItem(photoJobKey)
   if (enabled && asyncEnabled && pending) {
     const button = $('#photo-form button.primary')

@@ -1,4 +1,5 @@
 import sharp from 'sharp'
+import { setTimeout as wait } from 'node:timers/promises'
 import { ChatError } from './session.mjs'
 import { generatedImage, imageModel } from './portrait.mjs'
 
@@ -8,6 +9,17 @@ const referenceSize = 448 // Workers AI requires each input image to be smaller 
 export const prompts = {
   realistic: 'Create a single photorealistic portrait of the two adults in the reference images together. Image 0 is the first person and image 1 is their companion. Keep each person recognizable, including their own facial features, hairstyle, skin tone and clothing cues. Show both people from the waist up, standing close with relaxed, affectionate smiles in the same scene. Contemporary editorial photography, a softly lit garden at golden hour, natural skin texture, realistic fabric, gentle depth of field, coherent perspective and shadows, warm refined colors. Compose both faces clearly within one landscape frame.',
   chibi: 'Create a single charming chibi manga illustration of the two people in the reference images together. Image 0 is the first character and image 1 is their companion. Keep their distinctive hairstyles, facial features, skin tones and clothing colors recognizable. Show both as full-body characters with cute two-and-a-half-head proportions, large expressive eyes and a playful affectionate pose in the same scene. Clean expressive line art, soft cel shading, pastel colors, tiny flowers and warm afternoon light in a garden. Compose both characters clearly within one landscape frame.'
+}
+
+export function mockCoupleFetch(env = process.env) {
+  const delay = Number(env.MOCK_COUPLE_DELAY_MS ?? 5000)
+  if (!Number.isFinite(delay) || delay < 0) throw Error('MOCK_COUPLE_DELAY_MS 必須為非負數。')
+  const image = sharp({ create: { width: 1024, height: 768, channels: 3, background: '#e4bacd' } })
+    .webp({ quality: 70 }).toBuffer()
+  return async () => {
+    await wait(delay)
+    return Response.json({ result: { image: (await image).toString('base64') } })
+  }
 }
 
 export function uploadedImage(value) {

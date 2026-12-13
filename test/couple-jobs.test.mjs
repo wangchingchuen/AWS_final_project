@@ -35,6 +35,7 @@ test('非同步合照先回工作 ID，Worker 完成後可查到可下載圖片�
     putInput: (id, bytes) => files.set('input/' + id, bytes),
     readInput: async id => files.get('input/' + id),
     deleteInput: id => files.delete('input/' + id),
+    existsResult: async id => files.has('result/' + id),
     putResult: (id, bytes) => files.set('result/' + id, bytes),
     readResult: async id => files.get('result/' + id)
   }
@@ -82,6 +83,11 @@ test('非同步合照先回工作 ID，Worker 完成後可查到可下載圖片�
   assert.equal(files.has('input/' + submission.body.id), false)
   await coupleJobs.process(messages[0], 2)
   assert.equal(inferenceCount, 1, 'replayed SQS messages must not regenerate a completed image')
+  const previous = records.get(submission.body.id)
+  records.set(submission.body.id, { ...previous, status: 'processing', leaseUntil: 0, version: previous.version + 1 })
+  await coupleJobs.process(messages[0], 2)
+  assert.equal(inferenceCount, 1, 'a saved S3 result must avoid duplicate Cloudflare inference after a status write failure')
+  assert.equal((await call(room, 'GET', '/api/couple/jobs/' + submission.body.id)).body.status, 'completed')
 })
 
 test('三次 Worker 失敗後工作進度顯示失敗，供 SQS 移至 DLQ', async () => {
@@ -99,7 +105,7 @@ test('三次 Worker 失敗後工作進度顯示失敗，供 SQS 移至 DLQ', asy
         return true
       }
     },
-    objects: { readInput: async () => { throw Error('S3 unavailable') } },
+    objects: { existsResult: async () => false, readInput: async () => { throw Error('S3 unavailable') } },
     queue: {}, portraits: { read: async () => ({ bytes: portraitImage }) },
     credentials: { read: async () => ({ accountId: 'a'.repeat(32), token: 'test' }) },
     now: () => timestamp
