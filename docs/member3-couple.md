@@ -39,7 +39,7 @@ aws sqs get-queue-attributes --queue-url "$ONLYYOU_COUPLE_QUEUE_URL" --attribute
 aws s3api head-bucket --bucket "$ONLYYOU_COUPLE_BUCKET" --region us-east-1
 ```
 
-若收到 `AccessDenied`，先調整 LabInstanceProfile 或課程允許的角色權限；不要改用個人長期 access key。App 需要 SQS `SendMessage`、S3 `PutObject/GetObject/DeleteObject`、DynamoDB `GetItem/PutItem`；Worker 另外需要 SQS `ReceiveMessage/DeleteMessage/GetQueueAttributes`、SSM `GetParameter` 和既有肖像桶的 S3 讀取。主 queue 的 VisibilityTimeout 為 120 秒，Worker 的模型逾時為 45 秒，最多三次接收後送入 DLQ。
+若收到 `AccessDenied`，先調整 LabInstanceProfile 或課程允許的角色權限；不要改用個人長期 access key。App 需要 SQS `SendMessage`、S3 `PutObject/GetObject/DeleteObject/ListBucket`、DynamoDB `GetItem/PutItem`；Worker 另外需要 SQS `ReceiveMessage/DeleteMessage/GetQueueAttributes`、SSM `GetParameter` 和既有肖像桶的 S3 讀取。`ListBucket` 讓 S3 對不存在的結果物件回傳 404，以便 Worker 判斷是否需要生圖。主 queue 的 VisibilityTimeout 為 120 秒，Worker 的模型逾時為 45 秒，最多三次接收後送入 DLQ。
 
 Worker 建議用獨立 EC2 或 Worker ASG，放私有子網，不加 ALB Target Group，也不開入站規則。它需能經 NAT 連 Cloudflare API，並能讀 SQS、S3、DynamoDB 和 Parameter Store。正式 App 發布包與 Worker 使用同一 Git SHA。在 Worker 主機把發布包裝到 `/opt/onlyyou`、設定寫入 `/etc/onlyyou/production.env` 後安裝並啟動 [`onlyyou-couple-worker.service`](../deploy/ec2/onlyyou-couple-worker.service)：
 
@@ -61,7 +61,7 @@ aws sqs get-queue-attributes --queue-url "$ONLYYOU_COUPLE_QUEUE_URL" \
 
 ## 模型成本與「有／無生圖」
 
-目前生圖費用屬於 **Cloudflare** 帳號，AWS Learner Lab 額度不會支付。Cloudflare 每天有 10,000 Neurons 的免費額度，超額後（需 Workers Paid）按 Neurons 計費。FLUX.2 [klein] 4B 的官方單價是每張輸入 512×512 tile 約 US$0.000059、每張輸出 tile 約 US$0.000287；一張兩張輸入、1024×768 輸出的合照約 US$0.00127 的模型用量價值。這是估算，不等於帳單扣款。查實際用量：登入持有共用 Token 的 Cloudflare 帳號 → **AI → Workers AI → Usage**，對照生成的 UTC 日期與 Neurons；帳單看 Billing。共用帳號會混入其他人的生圖和聊天用量，不能從 AWS CLI 分辨單次請求的實際扣款。
+目前生圖費用屬於 **Cloudflare** 帳號，AWS Learner Lab 額度不會支付。[Cloudflare 官方計價](https://developers.cloudflare.com/workers-ai/platform/pricing/)列出每天 10,000 Neurons 的免費額度，超額後（需 Workers Paid）按 Neurons 計費。FLUX.2 [klein] 4B 的單價是每張輸入 512×512 tile 約 US$0.000059、每張輸出 tile 約 US$0.000287；一張兩張輸入、1024×768 輸出的合照約 US$0.00127 的模型用量價值。這是估算，不等於帳單扣款。本機可執行 `node scripts/estimate-couple-cost.mjs --portraits 1 --couples 2` 重算指定張數。查實際用量：登入持有共用 Token 的 Cloudflare 帳號 → **AI → Workers AI → Usage**，對照生成的 UTC 日期與 Neurons；帳單看 Billing。共用帳號會混入其他人的生圖和聊天用量，不能從 AWS CLI 分辨單次請求的實際扣款。
 
 老師問「With/Without Photo generation, what is the difference?」可從 **使用者體驗、聊天延遲、模型用量、AWS 基礎設施成本** 四項回答。`ONLYYOU_COUPLE_ENABLED=0` 讓 App 關閉合照，同時保留聊天；只移除 App 功能並不會自動停止 Worker EC2 或 NAT Gateway，因此無生圖場景的成本比較也要停用專用 Worker。Cloudflare 用量應與 AWS 費用分列。
 
