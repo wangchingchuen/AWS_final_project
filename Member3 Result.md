@@ -9,6 +9,7 @@
 | 同步 AI 合照 | 使用者已在正式站操作並確認可以生成合照。 | 使用者回報；目前沒有記錄正式站的生成耗時、錯誤率與帳單數字。 |
 | 真人與 Q 版 | 先前在團隊測試站各生成過一張 1024×768 真實合照；原圖 WebP 和合照卡 PNG 可下載。 | 功能驗收，不是多人負載實驗。 |
 | SQS 非同步合照 | 提交、查詢、Worker、S3 與 DLQ 的程式已在 `codex/async-couple-photo` 分支；AWS 端到端尚未測量。 | 需要測試環境的 queue、bucket、Worker 與 App 設定。 |
+| 本機程式驗證 | 2026-12-13 使用 Node 24 執行 8 個測試檔，17 項通過、0 項失敗。 | 涵蓋模擬合照與 Worker 邏輯；不代表真實 AWS 效能或帳單結果。 |
 | 第三個實驗 | 聊天 p95、合照完成時間、成功率與成本尚未取得。 | 下方表格保留待測欄位；不可把預期值寫成結果。 |
 
 ## 一、SQS 非同步合照：逐步驗收
@@ -17,6 +18,7 @@
 
 1. **先核對環境（唯讀）。** 在團隊 Learner Lab CloudShell 執行 `aws sts get-caller-identity --query Account --output text`，確認是 `637423242670`；確認區域 `us-east-1`。以 `aws sqs list-queues --queue-name-prefix onlyyou-couple --region us-east-1` 查主 queue 與 DLQ。記錄 App／Worker Git SHA、EC2 規格、queue 名稱、bucket 名稱與測試開始時間。先確認測試站已部署此分支的非同步程式；正式站只有同步合照可用，不能直接測 SQS。若資源尚不存在，先審查 `scripts/setup-couple-aws.sh`，再依團隊部署流程建立。該腳本預設會操作 `OnlyYouChat` 的 TTL，測試環境須明確指定自己的 `DYNAMODB_TABLE`，並先核對腳本對指定 bucket 的存取與生命週期設定；不要直接對正式資料執行。
 2. **核對服務設定。** 測試 App 的 `GET /api/couple/status` 應回傳 `enabled:true`、`asyncEnabled:true`。第一次驗證設 `ONLYYOU_COUPLE_PROVIDER=mock` 與 `MOCK_COUPLE_DELAY_MS=5000`，避免消耗 Cloudflare 額度。Worker 的日誌應顯示服務在運作，SQS 主 queue 的 `RedrivePolicy` 應指向測試 DLQ、`maxReceiveCount=3`；S3 bucket 應封鎖公開存取。若 `asyncEnabled` 不為 true，先停在這一步。
+   取得主 queue URL 後，可用 `aws sqs get-queue-attributes --queue-url "$ONLYYOU_COUPLE_QUEUE_URL" --attribute-names All --region us-east-1` 檢查重試規則與 `ApproximateNumberOfMessages`、`ApproximateNumberOfMessagesNotVisible`。測試 Worker 所在機器才執行 `node scripts/couple-worker.mjs`；CloudShell 僅查 AWS 狀態。
 3. **驗證排隊。** 在**測試 Worker**暫停服務，使用已有角色肖像的測試聊天室，上傳授權的示範照片並送出一筆 Q 版合照。瀏覽器網路面板應看到 `POST /api/couple/jobs` 立即回傳 `id` 和 `queued`；`GET /api/couple/jobs/{id}` 應仍是 `queued`。記下 job ID 和提交時間。SQS 主 queue 的可見訊息數應增加；此時不能宣稱圖片已完成。
 4. **驗證處理與下載。** 重新啟動測試 Worker。輪詢同一 job ID，觀察 `processing → completed`；下載原始 WebP 和合照卡 PNG，檢查圖片能開啟且有兩人。以 `aws s3api head-object --bucket "$ONLYYOU_COUPLE_BUCKET" --key "couple/result/$JOB_ID.webp" --region us-east-1` 確認結果存在；輸入物件 `couple/input/$JOB_ID` 應在完成後刪除。主 queue 應回到零筆，DLQ 應維持零筆。由於 Worker 可能處理很快，未看到瞬間的 `processing` 不單獨判失敗；以 API 最終狀態和日誌為準。
 5. **核對重試與 DLQ。** 先確認 queue 的重送規則，再在**隔離測試 queue**放入一筆無效 UUID 的假工作；Worker 應記錄錯誤、不呼叫 Cloudflare，經三次接收後由 SQS 移到 DLQ。主 queue 的 visibility timeout 是 120 秒，因此這一步可能需要數分鐘。記錄主 queue、DLQ 的訊息數及 Worker 日誌；不要把假訊息送進正式 queue。SQS 的可見／處理中訊息數是近似值，不要求每秒精確等於預期。[SQS 指標說明](https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-available-cloudwatch-metrics.html)
