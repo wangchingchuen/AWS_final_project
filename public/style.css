@@ -31,6 +31,11 @@ dialog{width:min(440px,calc(100% - 28px));max-height:90dvh;border:1px solid var(
 #share-dialog [hidden],#space [hidden]{display:none!important}
 
 #photo .primary:disabled{opacity:.55;cursor:not-allowed}
+#voice-status:empty, #schedule-form output:empty { display: none; }
+#voice-status { font-size: 12px; line-height: 1.5; }
+#voice-status a { color: #902d58; text-underline-offset: 2px; }
+#status:empty:has(+ #voice-status:not(:empty)) { display: none; }
+.mic.listening { color: white; background: var(--pink); border-radius: 8px; }
 #photo-result{display:block}
 #photo-result img{max-height:min(34dvh,280px);object-fit:contain;background:#f8e3ec}
 .photo-downloads{display:flex;flex-wrap:wrap;gap:12px}

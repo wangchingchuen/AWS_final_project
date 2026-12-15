@@ -4,14 +4,15 @@ import { SQSClient, DeleteMessageCommand, ReceiveMessageCommand, SendMessageComm
 import { createCoupleJobs } from './couple-jobs.mjs'
 
 export function awsCoupleJobs(env, portraits, credentials, fetchModel = fetch) {
-  if (!env.DYNAMODB_TABLE || !env.ONLYYOU_COUPLE_BUCKET || !env.ONLYYOU_COUPLE_QUEUE_URL) {
-    throw Error('非同步合照需要 DYNAMODB_TABLE、ONLYYOU_COUPLE_BUCKET 和 ONLYYOU_COUPLE_QUEUE_URL。')
+  // The App and Worker may share a separate job table with TTL on expiresAt.
+  const table = env.ONLYYOU_COUPLE_TABLE?.trim() || env.DYNAMODB_TABLE
+  if (!table || !env.ONLYYOU_COUPLE_BUCKET || !env.ONLYYOU_COUPLE_QUEUE_URL) {
+    throw Error('非同步合照需要 ONLYYOU_COUPLE_TABLE 或 DYNAMODB_TABLE，並設定 ONLYYOU_COUPLE_BUCKET 和 ONLYYOU_COUPLE_QUEUE_URL。')
   }
   const options = { region: env.AWS_REGION || 'us-east-1' }
   const dynamo = new DynamoDBClient(options)
   const s3 = new S3Client(options)
   const sqs = new SQSClient(options)
-  const table = env.DYNAMODB_TABLE
   const bucket = env.ONLYYOU_COUPLE_BUCKET
   const queueUrl = env.ONLYYOU_COUPLE_QUEUE_URL
   const key = (room, id) => ({ pk: { S: room }, sk: { S: 'COUPLE#' + id } })

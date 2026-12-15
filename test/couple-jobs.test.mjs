@@ -2,16 +2,79 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { request } from 'node:http'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import test from 'node:test'
+import { DynamoDBClient } from '@aws-sdk/client-dynamodb'
+import { S3Client } from '@aws-sdk/client-s3'
+import { SQSClient } from '@aws-sdk/client-sqs'
 import sharp from 'sharp'
 import { createApp } from '../server.mjs'
+import { connectAccount } from '../chat/accounts.mjs'
+import { awsCoupleJobs } from '../chat/couple-jobs-aws.mjs'
 import { createCoupleJobs } from '../chat/couple-jobs.mjs'
 import { createPortraitService } from '../chat/portrait.mjs'
+import { jsonCall, testSocketPath } from './chat-checks.mjs'
 
 const portraitImage = await sharp({ create: { width: 256, height: 256, channels: 3, background: '#cc88aa' } }).png().toBuffer()
 const generatedImage = await sharp({ create: { width: 1024, height: 768, channels: 3, background: '#e5aec1' } }).png().toBuffer()
+
+test('合照工作可使用專用 DynamoDB 表，未指定時沿用聊天表，更新時保留 TTL', async t => {
+  const room = randomUUID()
+  const store = { read: async () => ({ portrait: { id: 'a'.repeat(64) } }) }
+  const env = { ONLYYOU_COUPLE_BUCKET: 'test-photos', ONLYYOU_COUPLE_QUEUE_URL: 'https://queue.example' }
+  const requests = []
+  let item
+  t.mock.method(DynamoDBClient.prototype, 'send', async ({ input }) => {
+    requests.push(input.TableName)
+    if (input.Item) item = input.Item
+    return { Item: item }
+  })
+  // An existing S3 result allows the Worker to finish without running the model.
+  t.mock.method(S3Client.prototype, 'send', async () => ({}))
+  t.mock.method(SQSClient.prototype, 'send', async () => ({}))
+  for (const [config, expected] of [
+    [{ DYNAMODB_TABLE: 'Chat' }, 'Chat'],
+    [{ DYNAMODB_TABLE: 'Chat', ONLYYOU_COUPLE_TABLE: 'Photos' }, 'Photos'],
+    [{ ONLYYOU_COUPLE_TABLE: 'Photos' }, 'Photos']
+  ]) {
+    const jobs = awsCoupleJobs({ ...env, ...config })
+    t.after(() => jobs.close())
+    requests.length = 0
+    const job = await jobs.submit(store, room, { style: 'chibi', userImage: portraitImage.toString('base64') })
+    const expiresAt = String(Math.floor(job.createdAt / 1000) + 7 * 86400)
+    assert.equal(item.expiresAt.N, expiresAt)
+    assert.equal((await jobs.status(room, job.id)).status, 'queued')
+    await jobs.process({ id: job.id, room }, 1)
+    assert.equal(JSON.parse(item.payload.S).status, 'completed')
+    assert.equal(item.expiresAt.N, expiresAt)
+    assert.deepEqual([...new Set(requests)], [expected])
+  }
+})
+
+test('訪客聊天室綁定帳號後，舊訪客不能再輪詢合照或下載結果', async t => {
+  const room = randomUUID()
+  const path = '/api/couple/jobs/' + randomUUID()
+  const auth = {
+    origin: 'https://onlyyou.example',
+    identity: () => undefined,
+    async handle(req, res, url, store) {
+      await connectAccount(store, 'ACCOUNT#owner', room)
+      res.end('{}')
+    }
+  }
+  const status = t.mock.fn(async () => ({ status: 'completed', image: 'test' }))
+  const app = await createApp({ ONLYYOU_DB_PATH: ':memory:' }, { auth, coupleJobs: { status } })
+  const socketPath = testSocketPath()
+  app.listen(socketPath)
+  await once(app, 'listening')
+  t.after(() => new Promise(resolve => app.close(resolve)))
+  const call = jsonCall(socketPath)
+  assert.equal((await call('GET', path, room)).status, 404)
+  assert.equal((await call('POST', '/api/session', room, {})).status, 200)
+  assert.equal((await call('GET', path, room)).status, 200)
+  assert.equal((await call('POST', '/auth/claim', room)).status, 200)
+  assert.equal((await call('GET', path, room)).status, 403)
+  assert.equal(status.mock.callCount(), 1)
+})
 
 test('非同步合照先回工作 ID，Worker 完成後可查到可下載圖片，其他聊天室無法讀取', async t => {
   const records = new Map()
@@ -46,7 +109,7 @@ test('非同步合照先回工作 ID，Worker 完成後可查到可下載圖片�
     fetchModel: async () => { inferenceCount++; return Response.json({ result: { image: generatedImage.toString('base64') } }) }
   })
   const app = await createApp({ ONLYYOU_DB_PATH: ':memory:' }, { portraits, coupleJobs })
-  const socketPath = join(tmpdir(), randomUUID() + '.sock')
+  const socketPath = testSocketPath()
   app.listen(socketPath)
   await once(app, 'listening')
   t.after(() => new Promise(resolve => app.close(resolve)))

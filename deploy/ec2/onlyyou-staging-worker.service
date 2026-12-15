@@ -1,0 +1,17 @@
+[Unit]
+Description=OnlyYou staging photo worker
+PartOf=onlyyou.service
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+WorkingDirectory=%h/.local/share/onlyyou/current
+EnvironmentFile=%h/.config/onlyyou/staging.env
+ExecStart=/usr/bin/bash %h/.local/share/onlyyou/staging-start.sh scripts/couple-worker.mjs
+Restart=always
+RestartSec=10s
+TimeoutStopSec=90s
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

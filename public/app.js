@@ -234,15 +234,36 @@ async function loadRooms() {
 }
 
 $('#room-search').addEventListener('input', renderRooms)
+
+// The browser's required check treats a string of spaces as a value.
+function readText(field, output, prompt) {
+  const value = field.value.trim()
+  if (!value) {
+    field.focus()
+    if (output.textContent === prompt) return value
+    output.textContent = prompt
+    field.addEventListener('input', () => {
+      if (output.textContent === prompt) output.textContent = ''
+    }, { once: true })
+  }
+  return value
+}
+
+function readPartner(form, output) {
+  const fields = form.elements
+  const name = readText(fields.namedItem('name'), output, '請輸入角色名字。')
+  if (!name) return
+  const bio = readText(fields.namedItem('bio'), output, '請輸入角色的個性與背景。')
+  if (bio) return { name, bio, tone: fields.namedItem('tone').value }
+}
+
 let creatingRoom
 $('#new-room-form').addEventListener('submit', async event => {
   event.preventDefault()
   const button = event.currentTarget.querySelector('.primary')
   if (button.disabled) return
-  const partner = Object.fromEntries(new FormData(event.currentTarget))
-  partner.name = partner.name.trim()
-  partner.bio = partner.bio.trim()
-  if (!partner.name || !partner.bio) return
+  const partner = readPartner(event.currentTarget, $('#new-room-error'))
+  if (!partner) return
   creatingRoom ??= makeId()
   const id = creatingRoom
   button.disabled = true
@@ -381,6 +402,7 @@ document.querySelectorAll('[data-open]').forEach(button => button.addEventListen
   const dialog = document.getElementById(button.dataset.open)
   if (dialog.id === 'settings') {
     const form = $('#settings-form')
+    $('#settings-error').textContent = ''
     for (const [name, value] of Object.entries(state.partner)) form.elements.namedItem(name).value = value
     if (!$('#portrait-form button').disabled) {
       $('#portrait-description').value = state.portrait?.description ?? ''
@@ -428,8 +450,8 @@ if (account.enabled) {
 }
 $('#settings-form').addEventListener('submit', async event => {
   event.preventDefault()
-  const values = Object.fromEntries(new FormData(event.currentTarget))
-  if (!values.name.trim() || !values.bio.trim()) return
+  const values = readPartner(event.currentTarget, $('#settings-error'))
+  if (!values) return
   const button = event.currentTarget.querySelector('.primary')
   button.disabled = true
   try {
@@ -447,7 +469,7 @@ request('/api/portraits/status', 'GET').then(({ enabled }) => { $('#portrait-for
 $('#portrait-form').addEventListener('submit', async event => {
   event.preventDefault()
   const button = event.currentTarget.querySelector('button')
-  const description = $('#portrait-description').value.trim()
+  const description = readText($('#portrait-description'), $('#portrait-status'), '請輸入肖像外觀描述。')
   if (!description || button.disabled) return
   button.disabled = true
   $('#portrait-description').readOnly = true
@@ -465,13 +487,17 @@ $('#portrait-form').addEventListener('submit', async event => {
 })
 document.querySelectorAll('.suggestions button').forEach(button => button.addEventListener('click', () => {
   message.value = button.textContent
+  message.dispatchEvent(new Event('input'))
   message.focus()
 }))
 $('#chat-form').addEventListener('submit', async event => {
   event.preventDefault()
-  const text = message.value.trim()
   const send = $('.send')
-  if (!text || send.disabled) return
+  if (send.disabled) return
+  const text = readText(message, status, '請輸入訊息。')
+  if (!text) return
+  cancelVoice?.()
+  voiceStatus.textContent = ''
   send.disabled = true
   status.textContent = state.partner.name + ' 正在輸入…'
   if (state.pending?.message !== text) state.pending = { message: text, requestId: makeId() }
@@ -492,42 +518,142 @@ $('#chat-form').addEventListener('submit', async event => {
     send.disabled = false
   }
 })
+const voiceStatus = $('#voice-status')
+const mic = $('#mic')
+const sound = $('#sound')
 let speaking = false
+
 function speak(text) {
   if (!speaking) return
-  const utterance = new SpeechSynthesisUtterance(text)
-  utterance.lang = 'zh-TW'
-  speechSynthesis.speak(utterance)
+  // Playback errors must never make a saved chat or scheduled delivery look unsuccessful.
+  try {
+    const utterance = new SpeechSynthesisUtterance(text)
+    utterance.lang = 'zh-TW'
+    utterance.onerror = event => {
+      if (!speaking || ['canceled', 'interrupted'].includes(event.error)) return
+      voiceStatus.textContent = ['language-unavailable', 'voice-unavailable'].includes(event.error)
+        ? '找不到中文朗讀語音，請檢查裝置的語音設定。'
+        : '語音朗讀失敗，請檢查瀏覽器的音訊播放設定。'
+    }
+    speechSynthesis.speak(utterance)
+  } catch {
+    voiceStatus.textContent = '目前無法朗讀，請檢查裝置的語音設定。'
+  }
 }
-$('#sound').addEventListener('click', event => {
-  if (!('speechSynthesis' in window)) {
-    status.textContent = '這個瀏覽器不支援語音播放。'
+
+sound.addEventListener('click', () => {
+  if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) {
+    voiceStatus.textContent = '這個瀏覽器不支援語音播放。'
     return
   }
   speaking = !speaking
-  event.currentTarget.setAttribute('aria-pressed', speaking)
-  event.currentTarget.textContent = speaking ? '♫ 語音開啟' : '♫ 語音關閉'
+  sound.setAttribute('aria-pressed', speaking)
+  sound.textContent = speaking ? '♫ 語音開啟' : '♫ 語音關閉'
+  voiceStatus.textContent = speaking ? '收到新訊息時會自動朗讀。' : ''
   if (!speaking) speechSynthesis.cancel()
 })
-$('#mic').addEventListener('click', () => {
+
+function explainMicrophoneAccess() {
+  voiceStatus.textContent = '使用麥克風需要 HTTPS 連線。'
+  if (!account.origin) return
+  const site = new URL(account.origin)
+  if (site.protocol !== 'https:' || site.href !== site.origin + '/') return
+  const link = document.createElement('a')
+  link.href = site.origin + '/'
+  link.target = '_blank'
+  link.rel = 'noopener noreferrer'
+  link.textContent = '在新分頁開啟 HTTPS 聊天室'
+  voiceStatus.append(link, '。目前的訪客對話會留在這裡。')
+}
+
+let cancelVoice
+const speechErrors = {
+  'not-allowed': '未取得麥克風權限。請在瀏覽器的網站設定中允許使用麥克風，再試一次。',
+  'service-not-allowed': '目前無法使用語音辨識服務，請檢查瀏覽器設定。',
+  'audio-capture': '無法使用麥克風，請檢查裝置是否連接或正被占用。',
+  'no-speech': '沒有聽到語音，請再試一次。',
+  'language-not-supported': '這個瀏覽器不支援繁體中文語音辨識。',
+  network: '無法連線到語音辨識服務，請檢查網路或改用文字輸入。'
+}
+mic.addEventListener('click', async () => {
+  if (cancelVoice) return cancelVoice()
+  if (!window.isSecureContext) return explainMicrophoneAccess()
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition
   if (!Recognition) {
-    status.textContent = '這個瀏覽器不支援語音輸入，可使用文字聊天。'
+    voiceStatus.textContent = '這個瀏覽器不支援語音輸入，可使用文字聊天。'
     return
   }
-  const recognition = new Recognition()
-  recognition.lang = 'zh-TW'
-  recognition.onresult = event => {
-    message.value = event.results[0][0].transcript.slice(0, 500)
-    status.textContent = '確認文字後即可傳送。'
-    message.focus()
+  let recognition, stream
+  let finished = false
+  function finish() {
+    finished = true
+    cancelVoice = undefined
+    window.removeEventListener('pagehide', cancel)
+    document.removeEventListener('visibilitychange', stopIfHidden)
+    message.removeEventListener('input', cancel)
+    stream?.getTracks().forEach(track => track.stop())
+    mic.textContent = '♩'
+    mic.classList.remove('listening')
+    mic.setAttribute('aria-label', '語音輸入')
   }
-  recognition.onerror = () => { status.textContent = '語音辨識失敗，請檢查麥克風權限。' }
-  try { recognition.start() } catch { status.textContent = '目前無法啟動麥克風。' }
+  function stopIfHidden() {
+    if (document.hidden) cancel()
+  }
+  function cancel() {
+    finish()
+    voiceStatus.textContent = ''
+    recognition.abort()
+  }
+  try {
+    recognition = new Recognition()
+    recognition.lang = 'zh-TW'
+    const listening = '正在聆聽，按 ■ 取消。'
+    const starting = '請確認麥克風權限，按 ■ 取消。'
+    cancelVoice = cancel
+    mic.textContent = '■'
+    mic.classList.add('listening')
+    mic.setAttribute('aria-label', '取消語音輸入')
+    voiceStatus.textContent = starting
+    window.addEventListener('pagehide', cancel)
+    document.addEventListener('visibilitychange', stopIfHidden)
+    message.addEventListener('input', cancel)
+    recognition.onstart = () => { if (!finished) voiceStatus.textContent = listening }
+    recognition.onresult = event => {
+      if (finished) return
+      finish()
+      const transcript = event.results[0][0].transcript
+      const remaining = message.maxLength - message.value.length
+      message.value += transcript.slice(0, remaining)
+      message.dispatchEvent(new Event('input'))
+      voiceStatus.textContent = transcript.length > remaining
+        ? '已達 500 字上限，請確認辨識內容。' : '確認文字後即可傳送。'
+      message.focus()
+    }
+    recognition.onerror = event => {
+      if (finished) return
+      finish()
+      voiceStatus.textContent = speechErrors[event.error] ?? '語音辨識失敗，請稍後再試。'
+    }
+    recognition.onend = () => {
+      if (finished) return
+      finish()
+      if ([starting, listening].includes(voiceStatus.textContent)) voiceStatus.textContent = speechErrors['no-speech']
+    }
+    // Older implementations only support start() with the browser's default input.
+    if (typeof Recognition.available === 'function' && navigator.mediaDevices?.getUserMedia) {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      if (finished) return stream.getTracks().forEach(track => track.stop())
+      recognition.start(stream.getAudioTracks()[0])
+    } else {
+      recognition.start()
+    }
+  } catch (error) {
+    if (finished) return
+    finish()
+    voiceStatus.textContent = error.name === 'NotAllowedError'
+      ? speechErrors['not-allowed'] : '目前無法啟動麥克風，請檢查裝置與權限。'
+  }
 })
-
-
-
 
 function loadImage(src) {
   const image = new Image()
@@ -618,8 +744,12 @@ $('#photo-form').addEventListener('submit', async event => {
   event.preventDefault()
   const file = $('#photo-file').files[0]
   const output = $('#photo-result')
-  if (!file || file.size > 10 * 1024 * 1024 || !file.type.startsWith('image/')) {
-    output.textContent = '請選擇小於 10 MB 的圖片。'
+  if (!file || !file.type.startsWith('image/')) {
+    output.textContent = '請選擇圖片檔，例如 JPG、PNG 或 WebP。'
+    return
+  }
+  if (file.size === 0 || file.size > 10 * 1024 * 1024) {
+    output.textContent = file.size === 0 ? '這個檔案是空的，請換一張照片。' : '圖片超過 10 MB，請縮小後再試。'
     return
   }
   const button = event.currentTarget.querySelector('.primary')
@@ -630,11 +760,12 @@ $('#photo-form').addEventListener('submit', async event => {
     await ensureSession()
     if (!state.portrait?.id) throw Error('請先到伴侶設定生成角色肖像。')
     const user = await loadImage(source).catch(() => { throw Error('無法讀取照片，請改用 JPG、PNG 或 WebP。') })
-    if (user.naturalWidth < 64 || user.naturalHeight < 64) throw Error('照片解析度太低，請換一張。')
+    if (user.naturalWidth < 64 || user.naturalHeight < 64) throw Error('照片的寬和高都要至少 64 像素。')
     const scale = Math.min(1, 448 / Math.max(user.naturalWidth, user.naturalHeight))
     const upload = document.createElement('canvas')
     upload.width = Math.round(user.naturalWidth * scale)
     upload.height = Math.round(user.naturalHeight * scale)
+    if (Math.min(upload.width, upload.height) < 64) throw Error('照片過於狹長，請裁切後再試。')
     const uploadContext = upload.getContext('2d')
     uploadContext.fillStyle = '#fff'
     uploadContext.fillRect(0, 0, upload.width, upload.height)
@@ -672,13 +803,8 @@ abandonSchedule.className = 'quiet'
 abandonSchedule.textContent = '放棄重試'
 abandonSchedule.hidden = true
 
-if (cloudEnabled || state.pendingSchedule) {
-  scheduleForm.append(
-    scheduleNotice,
-    scheduleSyncNotice,
-    abandonSchedule
-  )
-}
+scheduleForm.append(scheduleNotice)
+if (cloudEnabled || state.pendingSchedule) scheduleForm.append(scheduleSyncNotice, abandonSchedule)
 
 function updateScheduleForm() {
   const pending = state.pendingSchedule
@@ -950,12 +1076,12 @@ $('#schedule-form').addEventListener('submit', async event => {
   }
   const input = $('#schedule-time')
   const time = new Date(input.value).getTime()
-  const text = $('#schedule-text').value.trim()
   if (!Number.isFinite(time) || time <= Date.now()) {
     input.setCustomValidity('請選擇未來的時間。')
     input.reportValidity()
     return
   }
+  const text = readText($('#schedule-text'), scheduleNotice, '請輸入排程訊息。')
   if (!text) return
   state.jobs.push({ id: globalThis.crypto?.randomUUID?.() ?? Date.now() + Math.random(), time, text })
   input.value = ''

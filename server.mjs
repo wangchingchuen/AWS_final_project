@@ -153,6 +153,8 @@ async function api(request, path, { store: database, delay, portraits, couples, 
   }
   if (path.startsWith('/api/couple/jobs/') && method === 'GET') {
     if (!coupleJobs) throw new ChatError(503, '合照背景工作尚未設定。')
+    // A guest room may have been claimed since this job was submitted.
+    if (!await store.read(id, 'SESSION')) throw new ChatError(404, '找不到聊天室。')
     try { return await coupleJobs.status(id, path.slice('/api/couple/jobs/'.length)) }
     catch (error) {
       if (error instanceof ChatError) throw error
