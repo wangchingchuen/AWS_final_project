@@ -81,7 +81,7 @@ test('登入回呼、同帳號跨裝置、保留訪客紀錄與帳號隔離', as
   assert.notEqual(mobile.Cookie, desktop.Cookie)
   const restored = (await call('GET', '/api/session', mobile)).body
   assert.deepEqual(restored.partner, partner)
-  assert.equal(restored.affinity, 16)
+  assert.equal(restored.affinity, 14)
   assert.equal(restored.messages.length, 4)
   assert.equal(restored.messages[2].text, '電腦第二輪')
   assert.equal((await call('POST', '/api/chat', mobile, { message: '接著聊' })).status, 200)

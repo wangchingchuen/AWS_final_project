@@ -31,7 +31,8 @@ test('訊息離開最近 120 則後，仍能核對並安全重送', async () => 
     assert.equal(replay.session.messages.length, 120)
     assert.equal(replay.session.messages.some(row => row.requestId === first.requestId), false)
     assert.equal(replay.session.version, 61)
-    assert.equal(replay.session.affinity, 100)
+    // One point per turn, capped at eight a day.
+    assert.equal(replay.session.affinity, 20)
     assert.equal(store.read(id, 'TURN#' + first.requestId).text, first.message)
   } finally { store.close() }
 })

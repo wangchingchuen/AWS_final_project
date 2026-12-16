@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { ChatError, identifier } from './session.mjs'
-import { prompts, uploadedImage, referenceImage, renderCouplePhoto } from './couple.mjs'
+import { prompts, requireStyle, uploadedImage, referenceImage, renderCouplePhoto } from './couple.mjs'
 
 const leaseMs = 110_000
 const maxAttempts = 3
@@ -11,6 +11,7 @@ export function createCoupleJobs({ jobs, objects, queue, portraits, credentials,
     if (!session) throw new ChatError(404, '找不到聊天室。')
     if (!session.portrait?.id) throw new ChatError(409, '請先到伴侶設定生成角色肖像。')
     if (!Object.hasOwn(prompts, input?.style)) throw new ChatError(400, '請選擇真人或 Q 版。')
+    requireStyle(session, input.style)
     const user = uploadedImage(input.userImage)
     const id = randomUUID()
     const createdAt = now()

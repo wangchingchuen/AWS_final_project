@@ -25,7 +25,9 @@ export async function gemmaReply(credentials, partner, history, text, fetchModel
     const { accountId, token } = await credentials.read()
     if (!/^[a-f0-9]{32}$/i.test(accountId) || !token) throw new ChatError(503, 'AI 聊天憑證設定有誤。')
     const instructions = '你是 OnlyYou 的虛構聊天伴侶。依角色設定和近期對話，用自然的台灣繁體中文直接回覆最後一則訊息。' +
-      '通常用一到三句短句，緊扣對方剛說的事。以下是角色資料：' + JSON.stringify(partner)
+      '通常用一到三句短句，緊扣對方剛說的事。' +
+      (partner.lover ? '你們已經是彼此的戀人：語氣更親密、更依戀，會自然地撒嬌和說想念，稱呼對方「' + partner.nickname + '」。' : '') +
+      '以下是角色資料：' + JSON.stringify(partner)
     const messages = [
       { role: 'system', content: instructions },
       ...history.slice(-8).map(m => ({ role: m.mine ? 'user' : 'assistant', content: m.text })),
@@ -52,4 +54,26 @@ export async function gemmaReply(credentials, partner, history, text, fetchModel
     if (error instanceof SyntaxError) throw new ChatError(502, 'AI 聊天服務傳回的資料格式有誤。')
     throw new ChatError(503, '目前無法連上 AI 聊天服務，請稍後再試。')
   }
+}
+
+// Ask Gemma which saved replies are the sweetest. Returns indexes into lines.
+export async function sweetestLines(credentials, partner, lines, count, fetchModel = fetch) {
+  const { accountId, token } = await credentials.read()
+  const response = await fetchModel('https://api.cloudflare.com/client/v4/accounts/' + accountId + '/ai/v1/chat/completions', {
+    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(20000),
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model: '@cf/google/gemma-4-26b-a4b-it', max_completion_tokens: 64,
+      chat_template_kwargs: { enable_thinking: false },
+      messages: [
+        { role: 'system', content: '以下是聊天伴侶「' + partner.name + '」說過的話，每行開頭是編號。挑出最甜、最讓人心動的 ' + count +
+          ' 句，只輸出編號的 JSON 陣列，例如 [3,7,1]，由最甜排到第 ' + count + ' 甜。' },
+        { role: 'user', content: lines.map((line, n) => n + '. ' + line).join('\n') }
+      ]
+    })
+  })
+  if (!response.ok) throw Error('memories model ' + response.status)
+  const content = (await response.json())?.choices?.[0]?.message?.content ?? ''
+  const picked = JSON.parse(content.match(/\[[\d,\s]*\]/)?.[0] ?? '[]')
+  return [...new Set(picked.filter(n => Number.isInteger(n) && n >= 0 && n < lines.length))].slice(0, count)
 }

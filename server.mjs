@@ -4,7 +4,9 @@ import { readFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
 import { chat, ChatError, identifier, openSession, registerRoom, updatePartner } from './chat/session.mjs'
-import { gemmaReply, workersCredentials } from './chat/workers-ai.mjs'
+import { gemmaReply, sweetestLines, workersCredentials } from './chat/workers-ai.mjs'
+import { memoryAlbum } from './chat/memories.mjs'
+import { dailyCap, unlocks, unlocked } from './chat/bond.mjs'
 import { openaiCredentials, partnerSpeech } from './chat/voice.mjs'
 import { cognitoAuth } from './chat/cognito.mjs'
 import { roomStore } from './chat/accounts.mjs'
@@ -39,7 +41,7 @@ async function readBody(request, maxBytes = 8192) {
   throw new ChatError(400, '請提供 JSON 物件。')
 }
 
-async function api(request, path, { store: database, delay, portraits, couples, coupleJobs, coupleProvider, generateReply, speech, auth, weekly, shares, scheduleStore, scheduleWorker }, response) {
+async function api(request, path, { store: database, delay, portraits, couples, coupleJobs, coupleProvider, generateReply, pickMemories, speech, auth, weekly, shares, scheduleStore, scheduleWorker }, response) {
   const header = request.headers['x-session-id']
   const method = request.method
   if (path === '/api/portraits/status' && method === 'GET') return { enabled: Boolean(portraits) }
@@ -49,6 +51,7 @@ async function api(request, path, { store: database, delay, portraits, couples, 
   }
   if (path === '/api/chat/status' && method === 'GET') return { provider: generateReply ? 'gemma' : 'mock' }
   if (path === '/api/voice/status' && method === 'GET') return { enabled: Boolean(speech) }
+  if (path === '/api/bond' && method === 'GET') return { dailyCap, unlocks }
   if (path === '/api/account/status' && method === 'GET') {
     if (!auth) return { enabled: false, cloudSchedule: false }
     let identity
@@ -195,8 +198,19 @@ async function api(request, path, { store: database, delay, portraits, couples, 
     if (typeof text !== 'string' || !session.messages.some(m => !m.mine && m.text === text)) {
       throw new ChatError(403, '只能朗讀伴侶的回覆。')
     }
-    const audio = await speech(session.partner, text)
+    const audio = await speech({ ...session.partner, lover: unlocked(session, 'lover') }, text)
     return { audio: audio.toString('base64'), type: 'audio/mpeg' }
+  }
+  if (path === '/api/memories' && method === 'POST') return memoryAlbum(await store.read(id, 'SESSION'), pickMemories)
+  if (path === '/api/session/portrait/upload' && method === 'POST') {
+    if (!portraits) throw new ChatError(503, '肖像服務尚未設定。')
+    const body = await readBody(request, 2200 * 1024)
+    try { return await portraits.upload(store, id, body) }
+    catch (error) {
+      if (error instanceof ChatError) throw error
+      console.error('portrait upload:', error.name)
+      throw new ChatError(503, '照片暫時無法儲存，請稍後重試。')
+    }
   }
   if (path === '/api/session' && method === 'POST') return openSession(store, id, await readBody(request))
   if (path === '/api/session/partner' && method === 'PUT') return updatePartner(store, id, await readBody(request))
@@ -250,6 +264,7 @@ export async function createApp(env = process.env, { portraits, couples, coupleJ
   const generateReply = provider === 'gemma'
     ? (partner, history, text) => gemmaReply(credentials, partner, history, text, fetchModel)
     : undefined
+  const pickMemories = generateReply && ((partner, lines, count) => sweetestLines(credentials, partner, lines, count, fetchModel))
   const voiceKey = await openaiCredentials(env)
   const speech = voiceKey && ((partner, text) => partnerSpeech(voiceKey, partner, text, env, fetchSpeech))
   if (!portraits && env.ONLYYOU_PORTRAIT_BUCKET && credentials) {
@@ -276,7 +291,7 @@ export async function createApp(env = process.env, { portraits, couples, coupleJ
     const { turnShares } = await import('./chat/shares.mjs')
     shares = turnShares(dynamoClient(env), env.ONLYYOU_SHARE_TABLE, env.ONLYYOU_SHARE_URL)
   }
-  const services = { store, delay, portraits, couples, coupleJobs, coupleProvider, generateReply, speech, auth: auth ?? await cognitoAuth(env), weekly, shares }
+  const services = { store, delay, portraits, couples, coupleJobs, coupleProvider, generateReply, pickMemories, speech, auth: auth ?? await cognitoAuth(env), weekly, shares }
 
   // Member 4: load scheduling only when explicitly enabled.
   let scheduleStore
