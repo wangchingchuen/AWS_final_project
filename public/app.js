@@ -566,7 +566,7 @@ function explainMicrophoneAccess() {
   voiceStatus.append(link, '。目前的訪客對話會留在這裡。')
 }
 
-let cancelVoice
+let cancelVoice, stopVoice
 const speechErrors = {
   'not-allowed': '未取得麥克風權限。請在瀏覽器的網站設定中允許使用麥克風，再試一次。',
   'service-not-allowed': '目前無法使用語音辨識服務，請檢查瀏覽器設定。',
@@ -575,19 +575,45 @@ const speechErrors = {
   'language-not-supported': '這個瀏覽器不支援繁體中文語音辨識。',
   network: '無法連線到語音辨識服務，請檢查網路或改用文字輸入。'
 }
+// Listening again cannot fix these, so they end the voice input.
+const fatalSpeechErrors = ['not-allowed', 'service-not-allowed', 'audio-capture', 'language-not-supported', 'network']
+const voiceSilenceLimitMs = 60_000
 mic.addEventListener('click', async () => {
-  if (cancelVoice) return cancelVoice()
+  if (cancelVoice) return stopVoice()
   if (!window.isSecureContext) return explainMicrophoneAccess()
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition
   if (!Recognition) {
     voiceStatus.textContent = '這個瀏覽器不支援語音輸入，可使用文字聊天。'
     return
   }
-  let recognition, stream
+  let recognition, stream, silenceTimer, stopTimer
   let finished = false
+  let started = false
+  let stopping = false
+  // The browser ends a recognition session after a pause. Keep listening until the user presses ■.
+  const base = message.value
+  let committed = ''
+  let heard = ''
+  let interim = ''
+  let lastHeard = Date.now()
+  let sessionStart = 0
+  let quickEnds = 0
+  const listening = '正在聆聽，說完後按 ■ 結束。'
+  const starting = '請確認麥克風權限，按 ■ 取消。'
+
+  // Returns true when the speech no longer fits in the message box.
+  function show() {
+    const remaining = Math.max(0, message.maxLength - base.length)
+    const spoken = committed + heard + interim
+    message.value = base + spoken.slice(0, remaining)
+    return spoken.length > remaining
+  }
   function finish() {
     finished = true
     cancelVoice = undefined
+    stopVoice = undefined
+    clearInterval(silenceTimer)
+    clearTimeout(stopTimer)
     window.removeEventListener('pagehide', cancel)
     document.removeEventListener('visibilitychange', stopIfHidden)
     message.removeEventListener('input', cancel)
@@ -596,57 +622,105 @@ mic.addEventListener('click', async () => {
     mic.classList.remove('listening')
     mic.setAttribute('aria-label', '語音輸入')
   }
+  // Keep what was recognized and hand the message box back to the user.
+  function complete(note) {
+    committed += heard + interim
+    heard = interim = ''
+    const overflow = show()
+    finish()
+    const spoken = Boolean(committed.trim())
+    if (spoken) {
+      message.dispatchEvent(new Event('input'))
+      message.focus()
+    }
+    voiceStatus.textContent = note ?? (!spoken ? speechErrors['no-speech']
+      : overflow ? '已達 500 字上限，請確認辨識內容。' : '確認文字後即可傳送。')
+  }
   function stopIfHidden() {
     if (document.hidden) cancel()
   }
+  // Leaving the page, typing or sending ends listening without touching the message box again.
   function cancel() {
     finish()
     voiceStatus.textContent = ''
     recognition.abort()
   }
+  function stop() {
+    if (!started) return cancel()
+    if (stopping) return
+    stopping = true
+    voiceStatus.textContent = '正在整理語音內容…'
+    // The final result arrives before onend. Do not wait forever if the browser never ends.
+    stopTimer = setTimeout(() => {
+      if (finished) return
+      complete()
+      recognition.abort()
+    }, 3000)
+    recognition.stop()
+  }
+  function listen() {
+    sessionStart = Date.now()
+    if (stream) recognition.start(stream.getAudioTracks()[0])
+    else recognition.start()
+    started = true
+  }
   try {
     recognition = new Recognition()
     recognition.lang = 'zh-TW'
-    const listening = '正在聆聽，按 ■ 取消。'
-    const starting = '請確認麥克風權限，按 ■ 取消。'
+    recognition.interimResults = true
+    // Android Chrome repeats earlier phrases in continuous mode. Restarting after each phrase avoids it.
+    recognition.continuous = !/Android/i.test(navigator.userAgent)
     cancelVoice = cancel
+    stopVoice = stop
     mic.textContent = '■'
     mic.classList.add('listening')
-    mic.setAttribute('aria-label', '取消語音輸入')
+    mic.setAttribute('aria-label', '結束語音輸入')
     voiceStatus.textContent = starting
     window.addEventListener('pagehide', cancel)
     document.addEventListener('visibilitychange', stopIfHidden)
     message.addEventListener('input', cancel)
-    recognition.onstart = () => { if (!finished) voiceStatus.textContent = listening }
+    recognition.onstart = () => { if (!finished && !stopping) voiceStatus.textContent = listening }
     recognition.onresult = event => {
       if (finished) return
-      finish()
-      const transcript = event.results[0][0].transcript
-      const remaining = message.maxLength - message.value.length
-      message.value += transcript.slice(0, remaining)
-      message.dispatchEvent(new Event('input'))
-      voiceStatus.textContent = transcript.length > remaining
-        ? '已達 500 字上限，請確認辨識內容。' : '確認文字後即可傳送。'
-      message.focus()
+      let final = ''
+      let pending = ''
+      for (const result of event.results) {
+        if (result.isFinal) final += result[0].transcript
+        else pending += result[0].transcript
+      }
+      heard = final
+      interim = pending
+      lastHeard = Date.now()
+      quickEnds = 0
+      if (show()) stop()
     }
     recognition.onerror = event => {
-      if (finished) return
-      finish()
-      voiceStatus.textContent = speechErrors[event.error] ?? '語音辨識失敗，請稍後再試。'
+      if (finished || !fatalSpeechErrors.includes(event.error)) return
+      complete(speechErrors[event.error])
+      recognition.abort()
     }
     recognition.onend = () => {
       if (finished) return
-      finish()
-      if ([starting, listening].includes(voiceStatus.textContent)) voiceStatus.textContent = speechErrors['no-speech']
+      committed += heard + interim
+      heard = interim = ''
+      if (stopping) return complete()
+      quickEnds = Date.now() - sessionStart < 1000 ? quickEnds + 1 : 0
+      if (quickEnds >= 3) return complete('語音辨識一直中斷，請改用文字輸入或稍後再試。')
+      try { listen() }
+      catch { complete('語音辨識中斷，請再按一次 ♩。') }
     }
+    silenceTimer = setInterval(() => {
+      if (finished || stopping || Date.now() - lastHeard < voiceSilenceLimitMs) return
+      complete(committed + heard + interim ? '一分鐘沒有聽到聲音，已停止聆聽。確認文字後即可傳送。'
+        : '一分鐘沒有聽到聲音，已停止聆聽。')
+      recognition.abort()
+    }, 1000)
     // Older implementations only support start() with the browser's default input.
     if (typeof Recognition.available === 'function' && navigator.mediaDevices?.getUserMedia) {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true })
       if (finished) return stream.getTracks().forEach(track => track.stop())
-      recognition.start(stream.getAudioTracks()[0])
-    } else {
-      recognition.start()
     }
+    listen()
   } catch (error) {
     if (finished) return
     finish()
