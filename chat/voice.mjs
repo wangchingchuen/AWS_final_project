@@ -35,7 +35,8 @@ export function voiceInstructions(partner, voice = chooseVoice(partner)) {
   return '你是聊天伴侶「' + partner.name + '」，用自然的台灣口音中文說話，像真人傳語音訊息，不要像在朗讀。' +
     '語速偏快、輕快流暢，句子之間不要拖長停頓。' +
     (femaleVoices.has(voice) ? '音調偏高，聲音細、輕、清透。' : '') +
-    (toneStyles[partner.tone] ?? toneStyles.溫柔) + '角色個性：' + partner.bio +
+    (toneStyles[partner.tone] ?? toneStyles.溫柔) +
+    (partner.lover ? '你們已經是戀人，語氣更親暱、甜蜜，帶著依戀。' : '') + '角色個性：' + partner.bio +
     (partner.voiceStyle ? '。使用者指定的聲音特徵（最優先遵守）：' + partner.voiceStyle : '')
 }
 

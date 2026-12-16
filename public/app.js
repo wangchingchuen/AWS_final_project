@@ -56,6 +56,9 @@ const cancellingCloudJobs = new Set()
 let version = 0
 let opening
 const $ = selector => document.querySelector(selector)
+// Mirrors chat/bond.mjs; refreshed from /api/bond. The server enforces every unlock.
+let bond = { dailyCap: 8, unlocks: { couplePhoto: 50, memories: 75, lover: 100 } }
+const unlockLabels = { couplePhoto: '星空約會限定合照', memories: '回憶相簿', lover: '戀人模式' }
 const status = $('#status')
 const message = $('#message')
 const list = $('#messages')
@@ -128,6 +131,8 @@ function applySession(session) {
   state.partner = session.partner
   state.portrait = session.portrait
   state.affinity = session.affinity
+  state.bondDay = session.affinityDay
+  state.bondToday = session.affinityToday ?? 0
   remoteMessages = session.messages
   state.messages = mergeMessages(remoteMessages)
   save()
@@ -255,7 +260,11 @@ function readPartner(form, output) {
   if (!name) return
   const bio = readText(fields.namedItem('bio'), output, '請輸入角色的個性與背景。')
   if (!bio) return
-  return { name, bio, tone: fields.namedItem('tone').value, voiceStyle: fields.namedItem('voiceStyle').value.trim() }
+  const nickname = fields.namedItem('nickname')
+  return {
+    name, bio, tone: fields.namedItem('tone').value, voiceStyle: fields.namedItem('voiceStyle').value.trim(),
+    ...(nickname && { nickname: nickname.value.trim() })
+  }
 }
 
 let creatingRoom
@@ -303,6 +312,7 @@ function render() {
   $('#bio').textContent = state.partner.bio
   $('#affinity').textContent = state.affinity + ' / 100'
   $('#progress').value = state.affinity
+  renderBond()
   list.replaceChildren(...state.messages.map(item => {
     const row = document.createElement('div')
     row.className = item.mine ? 'row mine' : 'row'
@@ -405,6 +415,7 @@ document.querySelectorAll('[data-open]').forEach(button => button.addEventListen
     const form = $('#settings-form')
     $('#settings-error').textContent = ''
     form.elements.namedItem('voiceStyle').value = ''
+    form.elements.namedItem('nickname').value = ''
     for (const [name, value] of Object.entries(state.partner)) {
       const field = form.elements.namedItem(name)
       if (field) field.value = value
@@ -412,9 +423,11 @@ document.querySelectorAll('[data-open]').forEach(button => button.addEventListen
     if (!$('#portrait-form button').disabled) {
       $('#portrait-description').value = state.portrait?.description ?? ''
       $('#portrait-status').textContent = ''
+      $('#portrait-upload-status').textContent = ''
     }
   }
   dialog.showModal()
+  if (dialog.id === 'memories') showMemories()
   if (dialog.id === 'space') {
     if (account.weeklyReport) showWeekly()
     if (canShare) sharing.refresh()
@@ -470,7 +483,10 @@ $('#settings-form').addEventListener('submit', async event => {
     button.disabled = false
   }
 })
-request('/api/portraits/status', 'GET').then(({ enabled }) => { $('#portrait-form').hidden = !enabled }).catch(() => {})
+request('/api/portraits/status', 'GET').then(({ enabled }) => {
+  $('#portrait-form').hidden = !enabled
+  $('#portrait-upload-form').hidden = !enabled
+}).catch(() => {})
 $('#portrait-form').addEventListener('submit', async event => {
   event.preventDefault()
   const button = event.currentTarget.querySelector('button')
@@ -488,6 +504,43 @@ $('#portrait-form').addEventListener('submit', async event => {
   } finally {
     button.disabled = false
     $('#portrait-description').readOnly = false
+  }
+})
+$('#portrait-upload-form').addEventListener('submit', async event => {
+  event.preventDefault()
+  const button = event.currentTarget.querySelector('button')
+  const output = $('#portrait-upload-status')
+  const file = $('#portrait-file').files[0]
+  if (!file || button.disabled) return
+  if (file.size === 0 || file.size > 15 * 1024 * 1024) {
+    output.textContent = '請選擇 15 MB 以內的照片。'
+    return
+  }
+  const source = URL.createObjectURL(file)
+  button.disabled = true
+  output.textContent = '正在上傳照片…'
+  try {
+    const photo = await loadImage(source).catch(() => { throw Error('無法讀取照片，請改用 JPG、PNG 或 WebP。') })
+    if (photo.naturalWidth < 64 || photo.naturalHeight < 64) throw Error('照片的寬和高都要至少 64 像素。')
+    // Shrink in the browser so phone photos stay well under the upload limit.
+    const scale = Math.min(1, 1024 / Math.max(photo.naturalWidth, photo.naturalHeight))
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.round(photo.naturalWidth * scale)
+    canvas.height = Math.round(photo.naturalHeight * scale)
+    const context = canvas.getContext('2d')
+    context.fillStyle = '#fff'
+    context.fillRect(0, 0, canvas.width, canvas.height)
+    context.drawImage(photo, 0, 0, canvas.width, canvas.height)
+    const image = canvas.toDataURL('image/jpeg', 0.88).split(',')[1]
+    await ensureSession()
+    applySession(await request('/api/session/portrait/upload', 'POST', { image }, 60000))
+    $('#portrait-file').value = ''
+    output.textContent = '照片已套用至角色卡、聊天頭像和合照。'
+  } catch (error) {
+    output.textContent = error.name === 'TimeoutError' ? '上傳逾時，請再試一次。' : error.message
+  } finally {
+    URL.revokeObjectURL(source)
+    button.disabled = false
   }
 })
 document.querySelectorAll('.suggestions button').forEach(button => button.addEventListener('click', () => {
@@ -765,6 +818,137 @@ mic.addEventListener('click', async () => {
       ? speechErrors['not-allowed'] : '目前無法啟動麥克風，請檢查裝置與權限。'
   }
 })
+
+function isUnlocked(reward) {
+  return state.affinity >= bond.unlocks[reward]
+}
+
+function renderBond() {
+  const today = new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10)
+  const gained = state.bondDay === today ? state.bondToday : 0
+  $('#bond-today').textContent = state.affinity >= 100 ? '好感度已滿 ♡'
+    : gained >= bond.dailyCap ? '今天的好感度已達上限，明天再來找我吧。'
+    : '今天已增加 ' + gained + ' / ' + bond.dailyCap + ' 點'
+  $('#unlocks').replaceChildren(...Object.entries(bond.unlocks).map(([reward, level]) => {
+    const item = document.createElement('li')
+    const open = state.affinity >= level
+    item.className = open ? 'open' : ''
+    item.append(Object.assign(document.createElement('span'), { textContent: (open ? '♥ ' : '🔒 ') + unlockLabels[reward] }),
+      Object.assign(document.createElement('span'), { textContent: open ? '已解鎖' : level + ' 分' }))
+    return item
+  }))
+  const lover = isUnlocked('lover')
+  document.body.classList.toggle('lover', lover)
+  $('#lover-badge').hidden = !lover
+  $('#memories-open').setAttribute('aria-disabled', !isUnlocked('memories'))
+  const starry = $('#photo-style option[value="starry"]')
+  starry.disabled = !isUnlocked('couplePhoto')
+  starry.textContent = '星空約會・限定' + (starry.disabled ? '（好感度 ' + bond.unlocks.couplePhoto + ' 解鎖）' : '')
+  if (starry.disabled && starry.selected) $('#photo-style').value = 'realistic'
+}
+
+request('/api/bond', 'GET').then(value => { bond = value; renderBond() }).catch(() => {})
+
+function wrapText(context, text, width) {
+  const lines = []
+  let line = ''
+  for (const char of text) {
+    if (context.measureText(line + char).width > width && line) { lines.push(line); line = '' }
+    line += char
+  }
+  return line ? [...lines, line] : lines
+}
+
+async function drawMemoryCard(album) {
+  const card = document.createElement('canvas')
+  card.width = 1080
+  card.height = 1350
+  const context = card.getContext('2d')
+  const background = context.createLinearGradient(0, 0, 1080, 1350)
+  background.addColorStop(0, '#fff0f6')
+  background.addColorStop(1, '#f6bcd5')
+  context.fillStyle = background
+  context.fillRect(0, 0, 1080, 1350)
+  context.textAlign = 'center'
+  const url = portraitUrl()
+  let top = 90
+  if (url) {
+    try {
+      const portrait = await loadImage(url)
+      context.save()
+      context.beginPath()
+      context.arc(540, 190, 110, 0, Math.PI * 2)
+      context.clip()
+      drawCover(context, portrait, 430, 80, 220, 220)
+      context.restore()
+      top = 340
+    } catch {}
+  }
+  context.fillStyle = '#53253e'
+  context.font = 'bold 64px Georgia, "Microsoft JhengHei", serif'
+  context.fillText('我們的回憶', 540, top + 40)
+  context.font = '30px "Microsoft JhengHei", sans-serif'
+  context.fillStyle = '#8c315b'
+  context.fillText(album.partner + ' 對你說過最甜的話', 540, top + 95)
+  let y = top + 150
+  context.textAlign = 'left'
+  for (const line of album.lines) {
+    context.font = '34px "Microsoft JhengHei", sans-serif'
+    const rows = wrapText(context, line.text, 820).slice(0, 3)
+    const height = 50 + rows.length * 48
+    if (y + height > 1240) break
+    context.fillStyle = '#ffffffd0'
+    context.beginPath()
+    context.roundRect(90, y, 900, height, 28)
+    context.fill()
+    context.fillStyle = '#c2185b'
+    context.font = 'bold 34px Georgia, serif'
+    context.fillText('♥', 115, y + 58)
+    context.fillStyle = '#3b1a2c'
+    context.font = '34px "Microsoft JhengHei", sans-serif'
+    rows.forEach((row, i) => context.fillText(row, 165, y + 58 + i * 48))
+    y += height + 22
+  }
+  context.textAlign = 'center'
+  context.fillStyle = '#8c315b'
+  context.font = '28px Georgia, "Microsoft JhengHei", serif'
+  context.fillText('OnlyYou ♡ ' + new Date().toLocaleDateString('zh-TW'), 540, 1300)
+  return card
+}
+
+async function showMemories() {
+  const output = $('#memories-status')
+  const image = $('#memories-card')
+  $('#memories-actions').hidden = true
+  image.hidden = true
+  if (!isUnlocked('memories')) {
+    output.textContent = '好感度達到 ' + bond.unlocks.memories + ' 分就能解鎖回憶相簿。目前 ' + state.affinity + ' 分，繼續陪我聊天吧。'
+    return
+  }
+  output.textContent = '正在整理我們的回憶…'
+  try {
+    await ensureSession()
+    const album = await request('/api/memories', 'POST', {}, 30000)
+    if (!album.lines.length) {
+      output.textContent = '我們還沒有足夠的回憶，多聊幾句再來看看吧。'
+      return
+    }
+    const card = await drawMemoryCard(album)
+    image.src = card.toDataURL('image/png')
+    image.alt = album.partner + '的回憶卡：' + album.lines.map(line => line.text).join('／')
+    image.hidden = false
+    $('#memories-download').href = image.src
+    const blob = await new Promise(resolve => card.toBlob(resolve, 'image/png'))
+    const file = blob && new File([blob], 'onlyyou-memories.png', { type: 'image/png' })
+    const share = $('#memories-share')
+    share.hidden = !(file && navigator.canShare?.({ files: [file] }))
+    share.onclick = () => navigator.share({ files: [file], title: '我們的回憶' }).catch(() => {})
+    $('#memories-actions').hidden = false
+    output.textContent = ''
+  } catch (error) {
+    output.textContent = error.name === 'TimeoutError' ? '整理回憶逾時，請再試一次。' : error.message
+  }
+}
 
 function loadImage(src) {
   const image = new Image()

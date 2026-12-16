@@ -1,6 +1,7 @@
 import sharp from 'sharp'
 import { setTimeout as wait } from 'node:timers/promises'
 import { ChatError } from './session.mjs'
+import { lockedStyles, styleUnlocked } from './bond.mjs'
 import { generatedImage, imageModel } from './portrait.mjs'
 
 const maxUploadBytes = 1024 * 1024
@@ -8,7 +9,12 @@ const maxResultBytes = 2 * 1024 * 1024
 const referenceSize = 448 // Workers AI requires each input image to be smaller than 512 x 512.
 export const prompts = {
   realistic: 'Create a single photorealistic portrait of the two adults in the reference images together. Image 0 is the first person and image 1 is their companion. Keep each person recognizable, including their own facial features, hairstyle, skin tone and clothing cues. Show both people from the waist up, standing close with relaxed, affectionate smiles in the same scene. Contemporary editorial photography, a softly lit garden at golden hour, natural skin texture, realistic fabric, gentle depth of field, coherent perspective and shadows, warm refined colors. Compose both faces clearly within one landscape frame.',
+  starry: 'Create a single romantic photorealistic portrait of the two adults in the reference images on a starlit date. Image 0 is the first person and image 1 is their companion. Keep each person recognizable, including their own facial features, hairstyle, skin tone and clothing cues. Show both people from the waist up, sitting close on a quiet hilltop at night, sharing a soft blanket and looking at each other with tender smiles. A brilliant Milky Way and a few shooting stars fill the deep blue sky, warm fairy lights glow beside them, gentle rim light on their faces, cinematic film photography, coherent perspective and shadows. Compose both faces clearly within one landscape frame.',
   chibi: 'Create a single charming chibi manga illustration of the two people in the reference images together. Image 0 is the first character and image 1 is their companion. Keep their distinctive hairstyles, facial features, skin tones and clothing colors recognizable. Show both as full-body characters with cute two-and-a-half-head proportions, large expressive eyes and a playful affectionate pose in the same scene. Clean expressive line art, soft cel shading, pastel colors, tiny flowers and warm afternoon light in a garden. Compose both characters clearly within one landscape frame.'
+}
+
+export function requireStyle(session, style) {
+  if (!styleUnlocked(session, style)) throw new ChatError(403, '好感度達到 ' + lockedStyles[style] + ' 才能解鎖這個合照風格。')
 }
 
 export function mockCoupleFetch(env = process.env) {
@@ -80,6 +86,7 @@ export function createCoupleService(portraits, credentials, fetchModel = fetch) 
       if (!session) throw new ChatError(404, '找不到聊天室。')
       if (!session.portrait?.id) throw new ChatError(409, '請先到伴侶設定生成角色肖像。')
       if (!Object.hasOwn(prompts, input?.style)) throw new ChatError(400, '請選擇真人或 Q 版。')
+      requireStyle(session, input.style)
       const user = uploadedImage(input.userImage)
       if (busy.has(sessionId) || busy.size >= 3) throw new ChatError(429, '合照正在生成，請稍後再試。')
       busy.add(sessionId)

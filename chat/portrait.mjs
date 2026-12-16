@@ -1,8 +1,10 @@
 import { createHash } from 'node:crypto'
+import sharp from 'sharp'
 import { ChatError, savePortrait } from './session.mjs'
 
 export const imageModel = '@cf/black-forest-labs/flux-2-klein-4b'
 const maxBytes = 8 * 1024 * 1024
+const maxUploadBytes = 1536 * 1024
 
 export async function renderPortrait({ accountId, token }, description, fetchModel = fetch) {
   if (!/^[a-f0-9]{32}$/i.test(accountId) || !token) throw new ChatError(503, '肖像服務尚未完成設定。')
@@ -36,6 +38,22 @@ export async function generatedImage(response) {
   throw new ChatError(502, '生圖服務未回傳可用的圖片。')
 }
 
+// Re-encode an uploaded photo: this drops EXIF data such as location and rejects anything that is not an image.
+export async function uploadedPortrait(value) {
+  if (typeof value !== 'string' || value.length > Math.ceil(maxUploadBytes / 3) * 4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(value)) {
+    throw new ChatError(400, '請上傳 1.5 MB 以內的 JPG、PNG 或 WebP 照片。')
+  }
+  try {
+    const { data, info } = await sharp(Buffer.from(value, 'base64'), { limitInputPixels: 30_000_000, failOn: 'error' })
+      .rotate().resize({ width: 768, height: 1024, fit: 'inside', withoutEnlargement: true })
+      .webp({ quality: 86 }).toBuffer({ resolveWithObject: true })
+    if (info.width < 64 || info.height < 64) throw Error('too small')
+    return { bytes: data, type: 'image/webp' }
+  } catch {
+    throw new ChatError(400, '無法讀取照片，請改用寬高至少 64 像素的 JPG、PNG 或 WebP。')
+  }
+}
+
 export function createPortraitService(images, generate) {
   const busy = new Set()
   return {
@@ -54,6 +72,16 @@ export function createPortraitService(images, generate) {
         if (!await images.exists(id)) await images.put(id, await generate(description))
         return await savePortrait(store, sessionId, { id, description }, current.portrait?.id)
       } finally { busy.delete(sessionId) }
+    },
+    // Use the user's own photo as the partner portrait.
+    async upload(store, sessionId, input) {
+      const image = await uploadedPortrait(input?.image)
+      const current = await store.read(sessionId, 'SESSION')
+      if (!current) throw new ChatError(404, '找不到會話。')
+      const id = createHash('sha256').update('upload\0' + sessionId + '\0').update(image.bytes).digest('hex')
+      if (current.portrait?.id === id) return current
+      if (!await images.exists(id)) await images.put(id, image)
+      return savePortrait(store, sessionId, { id, description: '', uploaded: true }, current.portrait?.id)
     }
   }
 }

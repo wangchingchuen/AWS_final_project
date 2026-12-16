@@ -24,7 +24,7 @@
       </nav>
     </aside>
     <section class="chat" aria-label="聊天室">
-      <header class="chat-head"><div id="chat-avatar"></div><h2 data-name>沈曜</h2><button id="sound" class="quiet sound" aria-pressed="false">♫ 語音關閉</button></header>
+      <header class="chat-head"><div id="chat-avatar"></div><h2 data-name>沈曜</h2><span id="lover-badge" hidden>💞 戀人</span><button id="sound" class="quiet sound" aria-pressed="false">♫ 語音關閉</button></header>
       <div class="chat-body">
         <div id="messages" class="messages" role="log" aria-label="聊天訊息"></div>
       </div>
@@ -37,7 +37,7 @@
     </section>
     <aside class="profile" aria-label="伴侶介紹">
       <div class="portrait"><img src="/partner.jpg" alt="沈曜的示範角色肖像"><div id="portrait-initial" aria-hidden="true"></div><div class="portrait-title"><h2 data-name>沈曜</h2><p id="bio"></p></div></div>
-      <div class="bond"><div><span>♡ 好感度</span><strong id="affinity">12 / 100</strong></div><progress id="progress" max="100" value="12"></progress><button class="quiet" data-open="settings">編輯伴侶資料　→</button></div>
+      <div class="bond"><div><span>♡ 好感度</span><strong id="affinity">12 / 100</strong></div><progress id="progress" max="100" value="12"></progress><small id="bond-today"></small><ul id="unlocks" aria-label="好感度解鎖"></ul><button class="quiet" id="memories-open" data-open="memories">回憶相簿</button><button class="quiet" data-open="settings">編輯伴侶資料　→</button></div>
     </aside>
   </main>
   <dialog id="new-room" aria-labelledby="new-room-title">
@@ -84,17 +84,32 @@
     <input type="hidden" name="guestId"><button class="primary">前往登入或註冊</button>
     <output id="login-error" role="status"></output>
   </form></dialog>
-  <dialog id="settings"><form id="settings-form"><header><h2>伴侶設定</h2><button type="button" data-close aria-label="關閉">×</button></header><label>名字<input name="name" required maxlength="20"></label><label>個性與背景<textarea name="bio" required maxlength="200"></textarea></label><label>說話語氣<select name="tone"><option>溫柔</option><option>俏皮</option><option>沉穩</option></select></label><label>聲音描述（選填）<textarea name="voiceStyle" maxlength="200" placeholder="例如：二十歲女生，聲音細細甜甜的，講話輕快，有點撒嬌"></textarea></label><button class="primary">儲存設定</button><output id="settings-error" role="status"></output></form>
+  <dialog id="settings"><form id="settings-form"><header><h2>伴侶設定</h2><button type="button" data-close aria-label="關閉">×</button></header><label>名字<input name="name" required maxlength="20"></label><label>個性與背景<textarea name="bio" required maxlength="200"></textarea></label><label>說話語氣<select name="tone"><option>溫柔</option><option>俏皮</option><option>沉穩</option></select></label><label>聲音描述（選填）<textarea name="voiceStyle" maxlength="200" placeholder="例如：二十歲女生，聲音細細甜甜的，講話輕快，有點撒嬌"></textarea></label><label>戀人模式時怎麼叫你（選填）<input name="nickname" maxlength="12" placeholder="預設：寶貝"></label><button class="primary">儲存設定</button><output id="settings-error" role="status"></output></form>
     <form id="portrait-form" hidden>
       <label>肖像外觀描述<textarea id="portrait-description" required maxlength="400" placeholder="例如：短髮、黃色帽T，站在傍晚的校園"></textarea></label>
       <button type="submit" class="quiet">生成並套用肖像</button>
       <output id="portrait-status" role="status"></output>
     </form>
+    <form id="portrait-upload-form" hidden>
+      <label>或上傳自己的伴侶照片<input id="portrait-file" type="file" accept="image/jpeg,image/png,image/webp" required></label>
+      <small>照片會縮小並移除拍攝地點等資訊後存成角色肖像，合照也會用這張。</small>
+      <button type="submit" class="quiet">上傳並套用照片</button>
+      <output id="portrait-upload-status" role="status"></output>
+    </form>
   </dialog>
   <dialog id="photo"><form id="photo-form"><header><h2>AI 合照</h2><button type="button" data-close aria-label="關閉">×</button></header><p>先在伴侶設定生成角色肖像，再上傳你的照片。照片會送至 Cloudflare 生成同框影像。</p>
     <label>你的照片<input id="photo-file" type="file" accept="image/*" aria-describedby="photo-hint" required></label>
     <small id="photo-hint">建議使用 JPG、PNG 或 WebP，檔案上限 10 MB，寬高至少各 64 像素。</small>
-    <label>合照風格<select id="photo-style"><option value="realistic">真人・自然寫真</option><option value="chibi">Q 版・可愛漫畫</option></select></label><button class="primary">生成 AI 合照</button><output id="photo-result" role="status"></output></form></dialog>
+    <label>合照風格<select id="photo-style"><option value="realistic">真人・自然寫真</option><option value="chibi">Q 版・可愛漫畫</option><option value="starry">星空約會・限定</option></select></label><button class="primary">生成 AI 合照</button><output id="photo-result" role="status"></output></form></dialog>
+  <dialog id="memories" aria-labelledby="memories-title">
+    <header><h2 id="memories-title">回憶相簿</h2><button type="button" data-close aria-label="關閉">×</button></header>
+    <p id="memories-status" role="status"></p>
+    <img id="memories-card" alt="" hidden>
+    <div class="share-actions" id="memories-actions" hidden>
+      <a class="primary" id="memories-download" download="onlyyou-memories.png">下載回憶卡</a>
+      <button type="button" class="quiet" id="memories-share" hidden>分享</button>
+    </div>
+  </dialog>
   <dialog id="schedule"><form id="schedule-form"><header><h2>排程訊息</h2><button type="button" data-close aria-label="關閉">×</button></header><p>關閉頁面後，到期訊息會在下次開啟時送達。</p><label>傳送時間<input id="schedule-time" type="datetime-local" required></label><label>訊息<textarea id="schedule-text" required maxlength="200">忙完了嗎？記得留一點時間給自己。</textarea></label><button class="primary">新增排程</button><div id="scheduled"></div></form></dialog>
 </body>
 </html>

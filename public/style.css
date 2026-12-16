@@ -6,7 +6,8 @@
 dialog{width:min(440px,calc(100% - 28px));max-height:90dvh;border:1px solid var(--border);border-radius:20px;background:#fffafd;color:inherit;padding:23px}dialog::backdrop{background:#401c35a0}dialog form{display:grid;gap:13px}dialog header{display:flex;align-items:center;justify-content:space-between}dialog header button{font-size:24px;padding:0 5px}dialog p,dialog output{font-size:13px;color:var(--muted)}dialog label{display:grid;gap:6px;font-size:13px}dialog input,dialog textarea,dialog select{width:100%;color:inherit;background:#fff;border:1px solid var(--border);border-radius:9px;padding:8px}dialog textarea{resize:vertical}#photo-result img{width:100%;border-radius:10px;display:block;margin-bottom:8px}#photo-result a{color:#932a5a}#scheduled{display:grid;gap:6px}.job{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:13px;overflow-wrap:anywhere}
 @media(max-width:1000px){.layout{width:calc(100% - 32px);grid-template-columns:132px minmax(0,1fr) 230px;gap:10px}.rail{padding-inline:7px}}
 @media(max-width:760px){.top{height:62px;padding:0 15px}.rail-intro,.profile{display:none}.brand{font-size:27px}.layout{margin:10px auto;width:calc(100% - 20px);height:calc(100dvh - 82px);min-height:385px;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}.rail{padding:4px}.rail nav{display:flex;justify-content:space-around;gap:0}.rail nav button{padding:7px 5px;font-size:12px}.rail nav span{width:auto}.chat-head{padding:11px}.composer{padding-inline:10px}}
-#portrait-form[hidden]{display:none}
+#portrait-form[hidden],#portrait-upload-form[hidden]{display:none}
+#portrait-upload-form{margin-top:14px;padding-top:14px;border-top:1px solid var(--border)}
 #portrait-form{margin-top:16px;padding-top:16px;border-top:1px solid var(--border)}
 #account-button{margin-left:0}
 .link-guest{display:flex;align-items:center;gap:8px}
@@ -163,3 +164,24 @@ dialog{width:min(440px,calc(100% - 28px));max-height:90dvh;border:1px solid var(
   .room-item small { display: none; }
   .rail nav { justify-content: start; margin-top: 2px; padding-top: 2px; }
 }
+
+/* Affinity unlocks */
+#bond-today{font-size:11px}
+#unlocks{list-style:none;margin:0;padding:0;display:grid;gap:4px;font-size:12px;color:var(--muted)}
+#unlocks li{display:flex;justify-content:space-between;gap:8px}
+#unlocks li.open{color:var(--pink);font-weight:bold}
+#memories-open[aria-disabled="true"]{opacity:.55}
+#photo-style option:disabled{color:#b9a3b0}
+#memories-card{width:100%;border-radius:14px;display:block;margin:10px 0}
+#memories-actions a{text-decoration:none}
+#memories [hidden]{display:none!important}
+#lover-badge{font-size:12px;padding:3px 9px;border-radius:20px;background:#ffe0ee;color:#b0245f;font-weight:bold}
+#lover-badge[hidden]{display:none}
+
+/* Lover mode: a deeper rose palette once affinity is full. */
+body.lover{--pink:#c2185b;--border:#f6cadb;background:#fdeef4}
+body.lover .chat-body{background:radial-gradient(ellipse at top right,#ffd3e5,transparent 70%),radial-gradient(ellipse at bottom left,#ffe4ef,transparent 60%),#fff5f9}
+body.lover .mine .bubble{background:#ef9fc2;border-color:#ef9fc2;color:#3b0f24}
+body.lover .send,body.lover .primary{background:#c2185b}
+body.lover .top,body.lover .rail,body.lover .chat,body.lover .profile{background:#fff7fa}
+body.lover progress{accent-color:#c2185b}
