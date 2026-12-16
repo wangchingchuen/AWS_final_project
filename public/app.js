@@ -254,7 +254,8 @@ function readPartner(form, output) {
   const name = readText(fields.namedItem('name'), output, '請輸入角色名字。')
   if (!name) return
   const bio = readText(fields.namedItem('bio'), output, '請輸入角色的個性與背景。')
-  if (bio) return { name, bio, tone: fields.namedItem('tone').value }
+  if (!bio) return
+  return { name, bio, tone: fields.namedItem('tone').value, voiceStyle: fields.namedItem('voiceStyle').value.trim() }
 }
 
 let creatingRoom
@@ -403,7 +404,11 @@ document.querySelectorAll('[data-open]').forEach(button => button.addEventListen
   if (dialog.id === 'settings') {
     const form = $('#settings-form')
     $('#settings-error').textContent = ''
-    for (const [name, value] of Object.entries(state.partner)) form.elements.namedItem(name).value = value
+    form.elements.namedItem('voiceStyle').value = ''
+    for (const [name, value] of Object.entries(state.partner)) {
+      const field = form.elements.namedItem(name)
+      if (field) field.value = value
+    }
     if (!$('#portrait-form button').disabled) {
       $('#portrait-description').value = state.portrait?.description ?? ''
       $('#portrait-status').textContent = ''
@@ -523,8 +528,40 @@ const mic = $('#mic')
 const sound = $('#sound')
 let speaking = false
 
-function speak(text) {
+let partnerVoice = false
+let playing
+request('/api/voice/status', 'GET').then(({ enabled }) => { partnerVoice = enabled }).catch(() => {})
+
+function stopPlayback() {
+  playing?.pause()
+  playing = undefined
+  window.speechSynthesis?.cancel()
+}
+
+// Prefer the server's natural partner voice; fall back to the browser voice if it is unavailable.
+async function speak(text) {
   if (!speaking) return
+  if (partnerVoice) {
+    try {
+      const { audio, type } = await request('/api/voice', 'POST', { text }, 30000)
+      if (!speaking) return
+      stopPlayback()
+      playing = new Audio('data:' + type + ';base64,' + audio)
+      await playing.play()
+      return
+    } catch (error) {
+      if (!speaking) return
+      if (error.name === 'NotAllowedError') {
+        voiceStatus.textContent = '瀏覽器擋下了自動播放，請點一下頁面後再試。'
+        return
+      }
+    }
+  }
+  speakWithBrowser(text)
+}
+
+function speakWithBrowser(text) {
+  if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) return
   // Playback errors must never make a saved chat or scheduled delivery look unsuccessful.
   try {
     const utterance = new SpeechSynthesisUtterance(text)
@@ -542,7 +579,7 @@ function speak(text) {
 }
 
 sound.addEventListener('click', () => {
-  if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) {
+  if (!partnerVoice && (!window.speechSynthesis || !window.SpeechSynthesisUtterance)) {
     voiceStatus.textContent = '這個瀏覽器不支援語音播放。'
     return
   }
@@ -550,7 +587,7 @@ sound.addEventListener('click', () => {
   sound.setAttribute('aria-pressed', speaking)
   sound.textContent = speaking ? '♫ 語音開啟' : '♫ 語音關閉'
   voiceStatus.textContent = speaking ? '收到新訊息時會自動朗讀。' : ''
-  if (!speaking) speechSynthesis.cancel()
+  if (!speaking) stopPlayback()
 })
 
 function explainMicrophoneAccess() {

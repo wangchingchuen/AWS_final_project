@@ -9,7 +9,7 @@ OnlyYou 是一個粉色系的伴侶聊天室 Web Service，讓使用者自訂角
 | 自訂伴侶 | 編輯名字、個性背景和說話語氣。背景顯示在角色卡，Gemma 會依角色設定回覆。 |
 | 生成角色肖像 | 在伴侶設定輸入外觀描述後手動生成。啟用時由 Cloudflare Workers AI 的 FLUX.2 [klein] 4B 出圖，S3 保存圖片，DynamoDB 會話記錄肖像識別碼。角色卡、頭像及合照卡共用這張圖。 |
 | 文字聊天 | 後端設定 Cloudflare Workers AI 憑證後，Gemma 4 會參考同一會話最近四輪對話，以繁體中文回覆。完成一輪對話增加 2 點好感度。本機也可使用模擬聊天。 |
-| 語音聊天 | 支援瀏覽器語音辨識和回覆朗讀。功能取決於瀏覽器、權限和連線環境，公開 HTTP 下的麥克風功能可能受限。 |
+| 語音聊天 | 支援瀏覽器語音辨識和回覆朗讀。設定 OpenAI 金鑰後，伴侶回覆改由 `gpt-4o-mini-tts` 依角色語氣和「聲音描述」朗讀，未設定或失敗時改用瀏覽器語音。麥克風功能取決於瀏覽器、權限和連線環境，公開 HTTP 下可能受限。 |
 | AI 合照 | 先生成角色肖像，再上傳自己的照片，選擇「真人・自然寫真」或「Q 版・可愛漫畫」。後端用 Cloudflare FLUX.2 [klein] 4B 將兩人生成在同一個場景，頁面可下載原始合照與 OnlyYou 合照卡。同步模式不儲存上傳照片；啟用 SQS 背景工作後，私人 S3 會暫存輸入並保存結果，依生命週期設定刪除。需啟用肖像服務。 |
 | 排程訊息 | 設定或取消伴侶訊息。預設由瀏覽器處理：開著頁面時到期就送達，關頁期間到期的訊息會在重新開啟後補送。設定 `ONLYYOU_SCHEDULE_ENABLED=1` 後，登入使用者的排程改存後端，本機用 SQLite，AWS 上用 DynamoDB 加 EventBridge 觸發的 Lambda，可跨裝置同步。 |
 | 會話資料 | 角色設定、好感度和新對話由後端儲存。開發時可用 SQLite，設定 DynamoDB 後多台 App 可共用會話。未啟用後端排程時，排程和升級前的聊天記錄留在原瀏覽器。 |
@@ -26,6 +26,7 @@ npm.cmd start
 開啟 [本機 OnlyYou](http://127.0.0.1:8000/)。
 
 - [server.mjs](server.mjs) 提供靜態頁面、健康檢查、聊天與會話 API。本機設定伺服器環境變數 `CLOUDFLARE_ACCOUNT_ID` 和 `CLOUDFLARE_API_TOKEN` 後，重新啟動即可使用 Gemma；合照還需要 `ONLYYOU_PORTRAIT_BUCKET` 和可讀取肖像的 AWS 憑證。無憑證時預設使用模擬聊天。壓測時可設定 `ONLYYOU_CHAT_PROVIDER=mock`，並用 `MOCK_CHAT_DELAY_MS` 調整模擬延遲。
+- 本機金鑰可寫在 `.env`（參考 [.env.example](.env.example)，不會進 git），`npm start` 會自動讀取。`OPENAI_API_KEY` 啟用伴侶語音。正式站改用 Parameter Store 的 SecureString，以 `ONLYYOU_OPENAI_PARAMETER` 指定參數名稱。語音只朗讀會話中已保存的伴侶回覆。
 - [組員 2 聊天與資料](docs/member2-chat.md) 包含 DynamoDB 資料設計、本機建表、雙程序容錯驗收及與組員 1 的整合步驟。
 - [組員 3 AI 合照與非同步效能](docs/member3-chat.md) 包含真人／Q 版合照、SQS 驗收步驟、Locust 本機對照結果與成本估算；原始 CSV 在文件連結的 `docs/evidence/`。
 - [組員 4 語音與雲端排程](README-schedule.md) 包含排程 API、本機與 AWS 模式設定、EventBridge＋Lambda 資源、測試結果與回退方式。

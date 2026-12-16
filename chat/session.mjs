@@ -19,7 +19,12 @@ function partnerSettings(person) {
       typeof person.bio !== 'string' || !person.bio.trim() || person.bio.length > 200 || !tones.includes(person.tone)) {
     throw new ChatError(400, '請確認角色名字、背景和語氣。')
   }
-  return { name: person.name.trim(), bio: person.bio.trim(), tone: person.tone }
+  const settings = { name: person.name.trim(), bio: person.bio.trim(), tone: person.tone }
+  // A free-form description of how the partner sounds, used to shape the generated voice.
+  if (person.voiceStyle === undefined) return settings
+  if (typeof person.voiceStyle !== 'string' || person.voiceStyle.length > 200) throw new ChatError(400, '聲音描述最多 200 字。')
+  const voiceStyle = person.voiceStyle.trim()
+  return voiceStyle ? { ...settings, voiceStyle } : settings
 }
 
 function mockReply(message, tone) {
