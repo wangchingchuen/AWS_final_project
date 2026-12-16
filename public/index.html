@@ -45,7 +45,7 @@
       <header><h2 id="new-room-title">新增聊天室</h2><button type="button" data-close aria-label="關閉">×</button></header>
       <label>角色名字<input name="name" required maxlength="20"></label>
       <label>個性與背景<textarea name="bio" required maxlength="200"></textarea></label>
-      <label>說話語氣<select name="tone"><option>溫柔</option><option>俏皮</option><option>沉穩</option></select></label>
+      <label>說話語氣<select name="tone"><option>溫柔</option><option>俏皮</option><option>沉穩</option></select></label><label>聲音描述（選填）<textarea name="voiceStyle" maxlength="200" placeholder="例如：二十歲女生，聲音細細甜甜的，講話輕快，有點撒嬌"></textarea></label>
       <button class="primary">建立聊天室</button><output id="new-room-error" role="status"></output>
     </form>
   </dialog>
@@ -84,7 +84,7 @@
     <input type="hidden" name="guestId"><button class="primary">前往登入或註冊</button>
     <output id="login-error" role="status"></output>
   </form></dialog>
-  <dialog id="settings"><form id="settings-form"><header><h2>伴侶設定</h2><button type="button" data-close aria-label="關閉">×</button></header><label>名字<input name="name" required maxlength="20"></label><label>個性與背景<textarea name="bio" required maxlength="200"></textarea></label><label>說話語氣<select name="tone"><option>溫柔</option><option>俏皮</option><option>沉穩</option></select></label><button class="primary">儲存設定</button><output id="settings-error" role="status"></output></form>
+  <dialog id="settings"><form id="settings-form"><header><h2>伴侶設定</h2><button type="button" data-close aria-label="關閉">×</button></header><label>名字<input name="name" required maxlength="20"></label><label>個性與背景<textarea name="bio" required maxlength="200"></textarea></label><label>說話語氣<select name="tone"><option>溫柔</option><option>俏皮</option><option>沉穩</option></select></label><label>聲音描述（選填）<textarea name="voiceStyle" maxlength="200" placeholder="例如：二十歲女生，聲音細細甜甜的，講話輕快，有點撒嬌"></textarea></label><button class="primary">儲存設定</button><output id="settings-error" role="status"></output></form>
     <form id="portrait-form" hidden>
       <label>肖像外觀描述<textarea id="portrait-description" required maxlength="400" placeholder="例如：短髮、黃色帽T，站在傍晚的校園"></textarea></label>
       <button type="submit" class="quiet">生成並套用肖像</button>
