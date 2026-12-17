@@ -97,10 +97,50 @@
       <output id="portrait-upload-status" role="status"></output>
     </form>
   </dialog>
-  <dialog id="photo"><form id="photo-form"><header><h2>AI 合照</h2><button type="button" data-close aria-label="關閉">×</button></header><p>先在伴侶設定生成角色肖像，再上傳你的照片。照片會送至 Cloudflare 生成同框影像。</p>
-    <label>你的照片<input id="photo-file" type="file" accept="image/*" aria-describedby="photo-hint" required></label>
-    <small id="photo-hint">建議使用 JPG、PNG 或 WebP，檔案上限 10 MB，寬高至少各 64 像素。</small>
-    <label>合照風格<select id="photo-style"><option value="realistic">真人・自然寫真</option><option value="chibi">Q 版・可愛漫畫</option><option value="starry">星空約會・限定</option></select></label><button class="primary">生成 AI 合照</button><output id="photo-result" role="status"></output></form></dialog>
+  <dialog id="photo" aria-labelledby="photo-title">
+    <header><h2 id="photo-title">AI 合照</h2><button type="button" data-close aria-label="關閉">×</button></header>
+    <div class="photo-layout">
+      <form id="photo-form">
+        <p>先在伴侶設定生成或上傳角色肖像。按下生成後，只有裁切範圍內的照片會送至 Cloudflare。</p>
+        <label>你的照片<input id="photo-file" type="file" accept="image/*" aria-describedby="photo-hint" required></label>
+        <small id="photo-hint">建議使用 JPG、PNG 或 WebP，檔案上限 10 MB，寬高至少各 64 像素。</small>
+        <section id="photo-crop" hidden>
+          <div class="crop-tools">
+            <select id="crop-ratio" aria-label="裁切比例">
+              <option value="original">原始比例</option>
+              <option value="square">正方形 1:1</option>
+              <option value="portrait">人像 3:4</option>
+            </select>
+            <button type="button" id="crop-reset">重設裁切</button>
+          </div>
+          <div class="crop-stage">
+            <canvas id="crop-preview" tabindex="0" aria-label="裁切範圍，可拖曳或使用方向鍵移動照片"></canvas>
+          </div>
+          <label class="crop-scale">縮放<input id="crop-zoom" type="range" min="1" max="4" value="1" step="0.01"><span id="crop-percent">100%</span></label>
+          <small>放大後拖曳照片，讓臉部和肩膀留在框內。</small>
+        </section>
+        <label>合照風格<select id="photo-style"><option value="realistic">真人・拍立得寫真</option><option value="chibi">Q 版・可愛漫畫</option><option value="starry" disabled>星空約會・限定</option></select></label>
+        <button class="primary" disabled>生成 AI 合照</button>
+        <output id="photo-status" role="status"></output>
+      </form>
+      <section id="photo-result" hidden aria-labelledby="photo-preview-title">
+        <h3 id="photo-preview-title">合照卡預覽</h3>
+        <div class="card-stage"><canvas id="card-preview" aria-label="合照卡預覽"></canvas></div>
+        <fieldset id="card-frame">
+          <legend>相框顏色</legend>
+          <label><input type="radio" name="frame" value="pink" checked><span>粉色</span></label>
+          <label><input type="radio" name="frame" value="white"><span>白色</span></label>
+          <label><input type="radio" name="frame" value="black"><span>黑色</span></label>
+        </fieldset>
+        <label class="card-date"><input type="checkbox" id="card-date">日期浮水印<small id="card-day"></small></label>
+        <p id="card-note">先用上傳的照片預覽相框，生成後也能換色。</p>
+        <div class="photo-downloads" hidden>
+          <a id="photo-original">下載原始合照</a>
+          <a id="photo-card" download="onlyyou-couple-card.png">下載合照卡</a>
+        </div>
+      </section>
+    </div>
+  </dialog>
   <dialog id="memories" aria-labelledby="memories-title">
     <header><h2 id="memories-title">回憶相簿</h2><button type="button" data-close aria-label="關閉">×</button></header>
     <p id="memories-status" role="status"></p>
