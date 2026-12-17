@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { setTimeout as wait } from 'node:timers/promises'
+import { gain, loverName, startingAffinity, unlocked } from './bond.mjs'
 
 export const defaultPartner = { name: '沈曜', bio: '喜歡觀星的夜貓子，總記得你隨口說過的小事。', tone: '溫柔' }
 const tones = ['溫柔', '俏皮', '沉穩']
@@ -19,10 +20,24 @@ function partnerSettings(person) {
       typeof person.bio !== 'string' || !person.bio.trim() || person.bio.length > 200 || !tones.includes(person.tone)) {
     throw new ChatError(400, '請確認角色名字、背景和語氣。')
   }
-  return { name: person.name.trim(), bio: person.bio.trim(), tone: person.tone }
+  const settings = { name: person.name.trim(), bio: person.bio.trim(), tone: person.tone }
+  // How the partner sounds, used to shape the generated voice.
+  const voiceStyle = optionalText(person.voiceStyle, 200, '聲音描述最多 200 字。')
+  if (voiceStyle) settings.voiceStyle = voiceStyle
+  // What the partner calls the user once they are lovers.
+  const nickname = optionalText(person.nickname, 12, '暱稱最多 12 字。')
+  if (nickname) settings.nickname = nickname
+  return settings
 }
 
-function mockReply(message, tone) {
+function optionalText(value, limit, message) {
+  if (value === undefined) return ''
+  if (typeof value !== 'string' || value.length > limit) throw new ChatError(400, message)
+  return value.trim()
+}
+
+function mockReply(message, tone, lover) {
+  if (lover) return lover + '，' + mockReply(message, tone)
   const busy = /累|忙|考|報告|壓力/.test(message)
   const miss = /想你|喜歡|愛你/.test(message)
   if (tone === '俏皮') return busy ? '辛苦啦！先休息五分鐘，我幫你的煩惱按暫停。' : '收到！這句我要偷偷收藏，等你下次來找我再拿出來。'
@@ -45,17 +60,18 @@ async function edit(store, id, transform) {
   throw new ChatError(503, '會話目前忙碌，請以相同識別碼重試。')
 }
 
-function initial(partner = defaultPartner, affinity = 12) {
+function initial(partner = defaultPartner, affinity = startingAffinity) {
   return { partner, affinity, messages: [], version: 0 }
 }
 
 export function openSession(store, id, seed) {
   const partner = partnerSettings(seed.partner ?? defaultPartner)
-  const affinity = seed.affinity ?? 12
+  const affinity = seed.affinity ?? startingAffinity
   if (!Number.isInteger(affinity) || affinity < 0 || affinity > 100) throw new ChatError(400, '好感度超出範圍。')
+  // Affinity is earned on the server; a client seed cannot start a session above the default.
   return edit(store, id, current => {
     if (current) return { result: current }
-    const change = initial(partner, affinity)
+    const change = initial(partner, Math.min(affinity, startingAffinity))
     return { change, result: change }
   })
 }
@@ -89,7 +105,7 @@ export function savePortrait(store, id, portrait, previousId) {
   })
 }
 
-export async function chat(store, id, body, delay, generateReply) {
+export async function chat(store, id, body, delay, generateReply, now = Date.now) {
   if (typeof body?.message !== 'string' || !body.message.trim() || body.message.length > 500) {
     throw new ChatError(400, '請輸入 1 到 500 字的訊息。')
   }
@@ -107,13 +123,14 @@ export async function chat(store, id, body, delay, generateReply) {
     const session = current ?? initial()
     const tone = tones.includes(body.tone) ? body.tone : session.partner.tone
     // Concurrent sends use the conversation seen at submission. A commit retry reuses that answer.
+    const lover = unlocked(session, 'lover')
     reply ??= generateReply
-      ? await generateReply({ ...session.partner, tone }, session.messages, text)
-      : mockReply(text, tone)
-    const at = Date.now()
+      ? await generateReply({ ...session.partner, tone, ...(lover && { lover: true, nickname: loverName(session.partner) }) }, session.messages, text)
+      : mockReply(text, tone, lover && loverName(session.partner))
+    const at = now()
     const turn = { requestId, text, reply, at }
     const messages = [...session.messages, { text, mine: true, requestId, at }, { text: reply, requestId, at }]
-    const change = { ...session, affinity: Math.min(100, session.affinity + 2), messages: messages.slice(-120) }
+    const change = { ...session, ...gain(session, at), messages: messages.slice(-120) }
     return { change, turn, result: { sessionId: id, requestId, reply, session: change } }
   })
 }

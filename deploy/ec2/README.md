@@ -130,6 +130,14 @@ curl -fsS http://127.0.0.1:8000/health
 - 用 `systemctl --user list-timers onlyyou-update.timer` 查看下次檢查。要暫停部署，執行 `systemctl --user disable --now onlyyou-update.timer`。發布包與版本記錄位於 `~/.local/share/onlyyou`。
 - EC2 會執行 main 發布的程式。組員可照現有流程先在各自分支開發，完成驗證再合併。更新部署腳本或 systemd 設定時，需另外重新安裝對應檔案。
 
+### HTTPS 驗收站與預覽版維護
+
+請從 [OnlyYou 驗收站](https://q7lwmw7g7xgjqob7ypabcxzfcu0zyhbl.lambda-url.us-east-1.on.aws/) 測試登入、麥克風和合照。入口 Lambda `onlyyou-staging-https` 轉送到 `onlyyou-web`，登入使用 Cognito 應用程式用戶端 `OnlyYouStagingWeb`。驗收站 App 與 [合照 Worker](onlyyou-staging-worker.service) 共用 `~/.config/onlyyou/staging.env`，使用 SQS 主佇列 `onlyyou-staging-couple`、死信佇列 `onlyyou-staging-couple-dlq` 及獨立工作表 `ONLYYOU_COUPLE_TABLE=OnlyYouStagingCoupleJobs`。兩個服務都要保留工作表設定，留空會改用聊天表。
+
+1. **安裝預覽版**　以執行使用者層服務的帳號，將差異檔、部署腳本和 `staging.env` 放在 `~/.local/share/onlyyou/staging/<build>/`。在該目錄執行 `bash deploy/ec2/install-staging.sh` 前，將 `ONLYYOU_PREVIEW_BASE`（`current` 所指的 40 位 Git SHA）、`ONLYYOU_PREVIEW_BUILD`（64 位小寫十六進位目錄名）和 `ONLYYOU_PUBLIC_ORIGIN`（上述 HTTPS 網址去掉尾端斜線）寫入 `staging.env` 並匯出至安裝環境。預覽版沿用基底的 `node_modules`，須保留基底目錄。若相依套件有變更，先建立相符的 Git 發布版。
+2. **確認啟動**　[安裝腳本](install-staging.sh) 備份舊設定、套用 systemd 設定並重啟 App 和 Worker。若啟動檢查未通過，腳本會嘗試回復舊設定。記下輸出的備份路徑。用 `systemctl --user is-active onlyyou.service onlyyou-staging-worker.service` 確認兩者均在執行，再由驗收站實測一筆合照至下載完成。
+3. **核對實際版本與發布**　GitHub 更新仍會移動 `current`。[啟動腳本](staging-start.sh) 在基底版或 `chat/couple-jobs-aws.mjs` 尚未包含 `ONLYYOU_COUPLE_TABLE` 時選用預覽版。此時[發布條件](onlyyou-staging-publish.conf)會略過 S3 打包。後續 Git 版包含該設定名稱時，服務重啟即改跑 Git 版並恢復一般發布流程。這項檢查僅辨識設定名稱，換版後仍需複驗。可用 `readlink -f /proc/$(systemctl --user show -p MainPID --value onlyyou.service)/cwd` 核對 App 實際工作目錄。更新啟動腳本與 systemd 設定時需另行安裝。
+
 ## Cloudflare 角色肖像
 
 使用 Cloudflare Workers Free 方案。從 Workers AI 的 **Use REST API** 建立 Token 並取得 Account ID。[Cloudflare 設定說明](https://developers.cloudflare.com/workers-ai/get-started/rest-api/)

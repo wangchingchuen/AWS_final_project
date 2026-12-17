@@ -270,8 +270,12 @@ export function setupPhotos({ request, ensureSession, state, jobKey }) {
     if (!hasResult) document.querySelector('#photo-result').hidden = true
     updateControls()
     if (!source) return
-    if (source.size > 10 * 1024 * 1024 || !source.type.startsWith('image/')) {
-      output.textContent = '請上傳不超過 10 MB 的圖片。'
+    if (!source.type.startsWith('image/')) {
+      output.textContent = '請選擇圖片檔，例如 JPG、PNG 或 WebP。'
+      return
+    }
+    if (source.size === 0 || source.size > 10 * 1024 * 1024) {
+      output.textContent = source.size === 0 ? '這個檔案是空的，請換一張照片。' : '圖片超過 10 MB，請縮小後再試。'
       return
     }
     const url = URL.createObjectURL(source)
@@ -279,7 +283,7 @@ export function setupPhotos({ request, ensureSession, state, jobKey }) {
       const image = await loadImage(url)
       if (source !== file.files[0]) return
       if (Math.min(image.width, image.height) < 64) {
-        output.textContent = '照片解析度太低，請換一張。'
+        output.textContent = '照片的寬和高都要至少 64 像素。'
         return
       }
       hasResult = false
@@ -332,7 +336,7 @@ export function setupPhotos({ request, ensureSession, state, jobKey }) {
     try {
       if (pending) return await waitForJob(pending)
       await ensureSession()
-      if (!state.portrait?.id) throw Error('請先到伴侶設定生成角色肖像。')
+      if (!state.portrait?.id) throw Error('請先到伴侶設定生成或上傳角色肖像。')
       const name = state.partner.name
       const input = { userImage: crop.jpeg(), style: style.value }
       if (asyncMode) {

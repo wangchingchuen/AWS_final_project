@@ -57,6 +57,9 @@ const cancellingCloudJobs = new Set()
 let version = 0
 let opening
 const $ = selector => document.querySelector(selector)
+// Mirrors chat/bond.mjs; refreshed from /api/bond. The server enforces every unlock.
+let bond = { dailyCap: 8, unlocks: { couplePhoto: 50, memories: 75, lover: 100 } }
+const unlockLabels = { couplePhoto: '星空約會限定合照', memories: '回憶相簿', lover: '戀人模式' }
 const status = $('#status')
 const message = $('#message')
 const list = $('#messages')
@@ -129,6 +132,8 @@ function applySession(session) {
   state.partner = session.partner
   state.portrait = session.portrait
   state.affinity = session.affinity
+  state.bondDay = session.affinityDay
+  state.bondToday = session.affinityToday ?? 0
   remoteMessages = session.messages
   state.messages = mergeMessages(remoteMessages)
   save()
@@ -235,15 +240,41 @@ async function loadRooms() {
 }
 
 $('#room-search').addEventListener('input', renderRooms)
+
+// The browser's required check treats a string of spaces as a value.
+function readText(field, output, prompt) {
+  const value = field.value.trim()
+  if (!value) {
+    field.focus()
+    if (output.textContent === prompt) return value
+    output.textContent = prompt
+    field.addEventListener('input', () => {
+      if (output.textContent === prompt) output.textContent = ''
+    }, { once: true })
+  }
+  return value
+}
+
+function readPartner(form, output) {
+  const fields = form.elements
+  const name = readText(fields.namedItem('name'), output, '請輸入角色名字。')
+  if (!name) return
+  const bio = readText(fields.namedItem('bio'), output, '請輸入角色的個性與背景。')
+  if (!bio) return
+  const nickname = fields.namedItem('nickname')
+  return {
+    name, bio, tone: fields.namedItem('tone').value, voiceStyle: fields.namedItem('voiceStyle').value.trim(),
+    ...(nickname && { nickname: nickname.value.trim() })
+  }
+}
+
 let creatingRoom
 $('#new-room-form').addEventListener('submit', async event => {
   event.preventDefault()
   const button = event.currentTarget.querySelector('.primary')
   if (button.disabled) return
-  const partner = Object.fromEntries(new FormData(event.currentTarget))
-  partner.name = partner.name.trim()
-  partner.bio = partner.bio.trim()
-  if (!partner.name || !partner.bio) return
+  const partner = readPartner(event.currentTarget, $('#new-room-error'))
+  if (!partner) return
   creatingRoom ??= makeId()
   const id = creatingRoom
   button.disabled = true
@@ -282,6 +313,7 @@ function render() {
   $('#bio').textContent = state.partner.bio
   $('#affinity').textContent = state.affinity + ' / 100'
   $('#progress').value = state.affinity
+  renderBond()
   list.replaceChildren(...state.messages.map(item => {
     const row = document.createElement('div')
     row.className = item.mine ? 'row mine' : 'row'
@@ -382,13 +414,21 @@ document.querySelectorAll('[data-open]').forEach(button => button.addEventListen
   const dialog = document.getElementById(button.dataset.open)
   if (dialog.id === 'settings') {
     const form = $('#settings-form')
-    for (const [name, value] of Object.entries(state.partner)) form.elements.namedItem(name).value = value
+    $('#settings-error').textContent = ''
+    form.elements.namedItem('voiceStyle').value = ''
+    form.elements.namedItem('nickname').value = ''
+    for (const [name, value] of Object.entries(state.partner)) {
+      const field = form.elements.namedItem(name)
+      if (field) field.value = value
+    }
     if (!$('#portrait-form button').disabled) {
       $('#portrait-description').value = state.portrait?.description ?? ''
       $('#portrait-status').textContent = ''
+      $('#portrait-upload-status').textContent = ''
     }
   }
   dialog.showModal()
+  if (dialog.id === 'memories') showMemories()
   if (dialog.id === 'space') {
     if (account.weeklyReport) showWeekly()
     if (canShare) sharing.refresh()
@@ -429,8 +469,8 @@ if (account.enabled) {
 }
 $('#settings-form').addEventListener('submit', async event => {
   event.preventDefault()
-  const values = Object.fromEntries(new FormData(event.currentTarget))
-  if (!values.name.trim() || !values.bio.trim()) return
+  const values = readPartner(event.currentTarget, $('#settings-error'))
+  if (!values) return
   const button = event.currentTarget.querySelector('.primary')
   button.disabled = true
   try {
@@ -444,11 +484,14 @@ $('#settings-form').addEventListener('submit', async event => {
     button.disabled = false
   }
 })
-request('/api/portraits/status', 'GET').then(({ enabled }) => { $('#portrait-form').hidden = !enabled }).catch(() => {})
+request('/api/portraits/status', 'GET').then(({ enabled }) => {
+  $('#portrait-form').hidden = !enabled
+  $('#portrait-upload-form').hidden = !enabled
+}).catch(() => {})
 $('#portrait-form').addEventListener('submit', async event => {
   event.preventDefault()
   const button = event.currentTarget.querySelector('button')
-  const description = $('#portrait-description').value.trim()
+  const description = readText($('#portrait-description'), $('#portrait-status'), '請輸入肖像外觀描述。')
   if (!description || button.disabled) return
   button.disabled = true
   $('#portrait-description').readOnly = true
@@ -464,15 +507,56 @@ $('#portrait-form').addEventListener('submit', async event => {
     $('#portrait-description').readOnly = false
   }
 })
+$('#portrait-upload-form').addEventListener('submit', async event => {
+  event.preventDefault()
+  const button = event.currentTarget.querySelector('button')
+  const output = $('#portrait-upload-status')
+  const file = $('#portrait-file').files[0]
+  if (!file || button.disabled) return
+  if (file.size === 0 || file.size > 15 * 1024 * 1024) {
+    output.textContent = '請選擇 15 MB 以內的照片。'
+    return
+  }
+  const source = URL.createObjectURL(file)
+  button.disabled = true
+  output.textContent = '正在上傳照片…'
+  try {
+    const photo = await loadImage(source).catch(() => { throw Error('無法讀取照片，請改用 JPG、PNG 或 WebP。') })
+    if (photo.naturalWidth < 64 || photo.naturalHeight < 64) throw Error('照片的寬和高都要至少 64 像素。')
+    // Shrink in the browser so phone photos stay well under the upload limit.
+    const scale = Math.min(1, 1024 / Math.max(photo.naturalWidth, photo.naturalHeight))
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.round(photo.naturalWidth * scale)
+    canvas.height = Math.round(photo.naturalHeight * scale)
+    const context = canvas.getContext('2d')
+    context.fillStyle = '#fff'
+    context.fillRect(0, 0, canvas.width, canvas.height)
+    context.drawImage(photo, 0, 0, canvas.width, canvas.height)
+    const image = canvas.toDataURL('image/jpeg', 0.88).split(',')[1]
+    await ensureSession()
+    applySession(await request('/api/session/portrait/upload', 'POST', { image }, 60000))
+    $('#portrait-file').value = ''
+    output.textContent = '照片已套用至角色卡、聊天頭像和合照。'
+  } catch (error) {
+    output.textContent = error.name === 'TimeoutError' ? '上傳逾時，請再試一次。' : error.message
+  } finally {
+    URL.revokeObjectURL(source)
+    button.disabled = false
+  }
+})
 document.querySelectorAll('.suggestions button').forEach(button => button.addEventListener('click', () => {
   message.value = button.textContent
+  message.dispatchEvent(new Event('input'))
   message.focus()
 }))
 $('#chat-form').addEventListener('submit', async event => {
   event.preventDefault()
-  const text = message.value.trim()
   const send = $('.send')
-  if (!text || send.disabled) return
+  if (send.disabled) return
+  const text = readText(message, status, '請輸入訊息。')
+  if (!text) return
+  cancelVoice?.()
+  voiceStatus.textContent = ''
   send.disabled = true
   status.textContent = state.partner.name + ' 正在輸入…'
   if (state.pending?.message !== text) state.pending = { message: text, requestId: makeId() }
@@ -493,39 +577,394 @@ $('#chat-form').addEventListener('submit', async event => {
     send.disabled = false
   }
 })
+const voiceStatus = $('#voice-status')
+const mic = $('#mic')
+const sound = $('#sound')
 let speaking = false
-function speak(text) {
-  if (!speaking) return
-  const utterance = new SpeechSynthesisUtterance(text)
-  utterance.lang = 'zh-TW'
-  speechSynthesis.speak(utterance)
+
+let partnerVoice = false
+let playing
+request('/api/voice/status', 'GET').then(({ enabled }) => { partnerVoice = enabled }).catch(() => {})
+
+function stopPlayback() {
+  playing?.pause()
+  playing = undefined
+  window.speechSynthesis?.cancel()
 }
-$('#sound').addEventListener('click', event => {
-  if (!('speechSynthesis' in window)) {
-    status.textContent = '這個瀏覽器不支援語音播放。'
+
+// Prefer the server's natural partner voice; fall back to the browser voice if it is unavailable.
+async function speak(text) {
+  if (!speaking) return
+  if (partnerVoice) {
+    try {
+      const { audio, type } = await request('/api/voice', 'POST', { text }, 30000)
+      if (!speaking) return
+      stopPlayback()
+      playing = new Audio('data:' + type + ';base64,' + audio)
+      await playing.play()
+      return
+    } catch (error) {
+      if (!speaking) return
+      if (error.name === 'NotAllowedError') {
+        voiceStatus.textContent = '瀏覽器擋下了自動播放，請點一下頁面後再試。'
+        return
+      }
+    }
+  }
+  speakWithBrowser(text)
+}
+
+function speakWithBrowser(text) {
+  if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) return
+  // Playback errors must never make a saved chat or scheduled delivery look unsuccessful.
+  try {
+    const utterance = new SpeechSynthesisUtterance(text)
+    utterance.lang = 'zh-TW'
+    utterance.onerror = event => {
+      if (!speaking || ['canceled', 'interrupted'].includes(event.error)) return
+      voiceStatus.textContent = ['language-unavailable', 'voice-unavailable'].includes(event.error)
+        ? '找不到中文朗讀語音，請檢查裝置的語音設定。'
+        : '語音朗讀失敗，請檢查瀏覽器的音訊播放設定。'
+    }
+    speechSynthesis.speak(utterance)
+  } catch {
+    voiceStatus.textContent = '目前無法朗讀，請檢查裝置的語音設定。'
+  }
+}
+
+sound.addEventListener('click', () => {
+  if (!partnerVoice && (!window.speechSynthesis || !window.SpeechSynthesisUtterance)) {
+    voiceStatus.textContent = '這個瀏覽器不支援語音播放。'
     return
   }
   speaking = !speaking
-  event.currentTarget.setAttribute('aria-pressed', speaking)
-  event.currentTarget.textContent = speaking ? '♫ 語音開啟' : '♫ 語音關閉'
-  if (!speaking) speechSynthesis.cancel()
+  sound.setAttribute('aria-pressed', speaking)
+  sound.textContent = speaking ? '♫ 語音開啟' : '♫ 語音關閉'
+  voiceStatus.textContent = speaking ? '收到新訊息時會自動朗讀。' : ''
+  if (!speaking) stopPlayback()
 })
-$('#mic').addEventListener('click', () => {
+
+function explainMicrophoneAccess() {
+  voiceStatus.textContent = '使用麥克風需要 HTTPS 連線。'
+  if (!account.origin) return
+  const site = new URL(account.origin)
+  if (site.protocol !== 'https:' || site.href !== site.origin + '/') return
+  const link = document.createElement('a')
+  link.href = site.origin + '/'
+  link.target = '_blank'
+  link.rel = 'noopener noreferrer'
+  link.textContent = '在新分頁開啟 HTTPS 聊天室'
+  voiceStatus.append(link, '。目前的訪客對話會留在這裡。')
+}
+
+let cancelVoice, stopVoice
+const speechErrors = {
+  'not-allowed': '未取得麥克風權限。請在瀏覽器的網站設定中允許使用麥克風，再試一次。',
+  'service-not-allowed': '目前無法使用語音辨識服務，請檢查瀏覽器設定。',
+  'audio-capture': '無法使用麥克風，請檢查裝置是否連接或正被占用。',
+  'no-speech': '沒有聽到語音，請再試一次。',
+  'language-not-supported': '這個瀏覽器不支援繁體中文語音辨識。',
+  network: '無法連線到語音辨識服務，請檢查網路或改用文字輸入。'
+}
+// Listening again cannot fix these, so they end the voice input.
+const fatalSpeechErrors = ['not-allowed', 'service-not-allowed', 'audio-capture', 'language-not-supported', 'network']
+const voiceSilenceLimitMs = 60_000
+mic.addEventListener('click', async () => {
+  if (cancelVoice) return stopVoice()
+  if (!window.isSecureContext) return explainMicrophoneAccess()
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition
   if (!Recognition) {
-    status.textContent = '這個瀏覽器不支援語音輸入，可使用文字聊天。'
+    voiceStatus.textContent = '這個瀏覽器不支援語音輸入，可使用文字聊天。'
     return
   }
-  const recognition = new Recognition()
-  recognition.lang = 'zh-TW'
-  recognition.onresult = event => {
-    message.value = event.results[0][0].transcript.slice(0, 500)
-    status.textContent = '確認文字後即可傳送。'
-    message.focus()
+  let recognition, stream, silenceTimer, stopTimer
+  let finished = false
+  let started = false
+  let stopping = false
+  // The browser ends a recognition session after a pause. Keep listening until the user presses ■.
+  const base = message.value
+  let committed = ''
+  let heard = ''
+  let interim = ''
+  let lastHeard = Date.now()
+  let sessionStart = 0
+  let quickEnds = 0
+  const listening = '正在聆聽，說完後按 ■ 結束。'
+  const starting = '請確認麥克風權限，按 ■ 取消。'
+
+  // Returns true when the speech no longer fits in the message box.
+  function show() {
+    const remaining = Math.max(0, message.maxLength - base.length)
+    const spoken = committed + heard + interim
+    message.value = base + spoken.slice(0, remaining)
+    return spoken.length > remaining
   }
-  recognition.onerror = () => { status.textContent = '語音辨識失敗，請檢查麥克風權限。' }
-  try { recognition.start() } catch { status.textContent = '目前無法啟動麥克風。' }
+  function finish() {
+    finished = true
+    cancelVoice = undefined
+    stopVoice = undefined
+    clearInterval(silenceTimer)
+    clearTimeout(stopTimer)
+    window.removeEventListener('pagehide', cancel)
+    document.removeEventListener('visibilitychange', stopIfHidden)
+    message.removeEventListener('input', cancel)
+    stream?.getTracks().forEach(track => track.stop())
+    mic.textContent = '♩'
+    mic.classList.remove('listening')
+    mic.setAttribute('aria-label', '語音輸入')
+  }
+  // Keep what was recognized and hand the message box back to the user.
+  function complete(note) {
+    committed += heard + interim
+    heard = interim = ''
+    const overflow = show()
+    finish()
+    const spoken = Boolean(committed.trim())
+    if (spoken) {
+      message.dispatchEvent(new Event('input'))
+      message.focus()
+    }
+    voiceStatus.textContent = note ?? (!spoken ? speechErrors['no-speech']
+      : overflow ? '已達 500 字上限，請確認辨識內容。' : '確認文字後即可傳送。')
+  }
+  function stopIfHidden() {
+    if (document.hidden) cancel()
+  }
+  // Leaving the page, typing or sending ends listening without touching the message box again.
+  function cancel() {
+    finish()
+    voiceStatus.textContent = ''
+    recognition.abort()
+  }
+  function stop() {
+    if (!started) return cancel()
+    if (stopping) return
+    stopping = true
+    voiceStatus.textContent = '正在整理語音內容…'
+    // The final result arrives before onend. Do not wait forever if the browser never ends.
+    stopTimer = setTimeout(() => {
+      if (finished) return
+      complete()
+      recognition.abort()
+    }, 3000)
+    recognition.stop()
+  }
+  function listen() {
+    sessionStart = Date.now()
+    if (stream) recognition.start(stream.getAudioTracks()[0])
+    else recognition.start()
+    started = true
+  }
+  try {
+    recognition = new Recognition()
+    recognition.lang = 'zh-TW'
+    recognition.interimResults = true
+    // Android Chrome repeats earlier phrases in continuous mode. Restarting after each phrase avoids it.
+    recognition.continuous = !/Android/i.test(navigator.userAgent)
+    cancelVoice = cancel
+    stopVoice = stop
+    mic.textContent = '■'
+    mic.classList.add('listening')
+    mic.setAttribute('aria-label', '結束語音輸入')
+    voiceStatus.textContent = starting
+    window.addEventListener('pagehide', cancel)
+    document.addEventListener('visibilitychange', stopIfHidden)
+    message.addEventListener('input', cancel)
+    recognition.onstart = () => { if (!finished && !stopping) voiceStatus.textContent = listening }
+    recognition.onresult = event => {
+      if (finished) return
+      let final = ''
+      let pending = ''
+      for (const result of event.results) {
+        if (result.isFinal) final += result[0].transcript
+        else pending += result[0].transcript
+      }
+      heard = final
+      interim = pending
+      lastHeard = Date.now()
+      quickEnds = 0
+      if (show()) stop()
+    }
+    recognition.onerror = event => {
+      if (finished || !fatalSpeechErrors.includes(event.error)) return
+      complete(speechErrors[event.error])
+      recognition.abort()
+    }
+    recognition.onend = () => {
+      if (finished) return
+      committed += heard + interim
+      heard = interim = ''
+      if (stopping) return complete()
+      quickEnds = Date.now() - sessionStart < 1000 ? quickEnds + 1 : 0
+      if (quickEnds >= 3) return complete('語音辨識一直中斷，請改用文字輸入或稍後再試。')
+      try { listen() }
+      catch { complete('語音辨識中斷，請再按一次 ♩。') }
+    }
+    silenceTimer = setInterval(() => {
+      if (finished || stopping || Date.now() - lastHeard < voiceSilenceLimitMs) return
+      complete(committed + heard + interim ? '一分鐘沒有聽到聲音，已停止聆聽。確認文字後即可傳送。'
+        : '一分鐘沒有聽到聲音，已停止聆聽。')
+      recognition.abort()
+    }, 1000)
+    // Older implementations only support start() with the browser's default input.
+    if (typeof Recognition.available === 'function' && navigator.mediaDevices?.getUserMedia) {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      if (finished) return stream.getTracks().forEach(track => track.stop())
+    }
+    listen()
+  } catch (error) {
+    if (finished) return
+    finish()
+    voiceStatus.textContent = error.name === 'NotAllowedError'
+      ? speechErrors['not-allowed'] : '目前無法啟動麥克風，請檢查裝置與權限。'
+  }
 })
+
+function isUnlocked(reward) {
+  return state.affinity >= bond.unlocks[reward]
+}
+
+function renderBond() {
+  const today = new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10)
+  const gained = state.bondDay === today ? state.bondToday : 0
+  $('#bond-today').textContent = state.affinity >= 100 ? '好感度已滿 ♡'
+    : gained >= bond.dailyCap ? '今天的好感度已達上限，明天再來找我吧。'
+    : '今天已增加 ' + gained + ' / ' + bond.dailyCap + ' 點'
+  $('#unlocks').replaceChildren(...Object.entries(bond.unlocks).map(([reward, level]) => {
+    const item = document.createElement('li')
+    const open = state.affinity >= level
+    item.className = open ? 'open' : ''
+    item.append(Object.assign(document.createElement('span'), { textContent: (open ? '♥ ' : '🔒 ') + unlockLabels[reward] }),
+      Object.assign(document.createElement('span'), { textContent: open ? '已解鎖' : level + ' 分' }))
+    return item
+  }))
+  const lover = isUnlocked('lover')
+  document.body.classList.toggle('lover', lover)
+  $('#lover-badge').hidden = !lover
+  $('#memories-open').setAttribute('aria-disabled', !isUnlocked('memories'))
+  const starry = $('#photo-style option[value="starry"]')
+  starry.disabled = !isUnlocked('couplePhoto')
+  starry.textContent = '星空約會・限定' + (starry.disabled ? '（好感度 ' + bond.unlocks.couplePhoto + ' 解鎖）' : '')
+  if (starry.disabled && starry.selected) $('#photo-style').value = 'realistic'
+}
+
+request('/api/bond', 'GET').then(value => { bond = value; renderBond() }).catch(() => {})
+
+function wrapText(context, text, width) {
+  const lines = []
+  let line = ''
+  for (const char of text) {
+    if (context.measureText(line + char).width > width && line) { lines.push(line); line = '' }
+    line += char
+  }
+  return line ? [...lines, line] : lines
+}
+
+async function drawMemoryCard(album) {
+  const card = document.createElement('canvas')
+  card.width = 1080
+  card.height = 1350
+  const context = card.getContext('2d')
+  const background = context.createLinearGradient(0, 0, 1080, 1350)
+  background.addColorStop(0, '#fff0f6')
+  background.addColorStop(1, '#f6bcd5')
+  context.fillStyle = background
+  context.fillRect(0, 0, 1080, 1350)
+  context.textAlign = 'center'
+  const url = portraitUrl()
+  let top = 90
+  if (url) {
+    try {
+      const portrait = await loadImage(url)
+      context.save()
+      context.beginPath()
+      context.arc(540, 190, 110, 0, Math.PI * 2)
+      context.clip()
+      drawCover(context, portrait, 430, 80, 220, 220)
+      context.restore()
+      top = 340
+    } catch {}
+  }
+  context.fillStyle = '#53253e'
+  context.font = 'bold 64px Georgia, "Microsoft JhengHei", serif'
+  context.fillText('我們的回憶', 540, top + 40)
+  context.font = '30px "Microsoft JhengHei", sans-serif'
+  context.fillStyle = '#8c315b'
+  context.fillText(album.partner + ' 對你說過最甜的話', 540, top + 95)
+  let y = top + 150
+  context.textAlign = 'left'
+  for (const line of album.lines) {
+    context.font = '34px "Microsoft JhengHei", sans-serif'
+    const rows = wrapText(context, line.text, 820).slice(0, 3)
+    const height = 50 + rows.length * 48
+    if (y + height > 1240) break
+    context.fillStyle = '#ffffffd0'
+    context.beginPath()
+    context.roundRect(90, y, 900, height, 28)
+    context.fill()
+    context.fillStyle = '#c2185b'
+    context.font = 'bold 34px Georgia, serif'
+    context.fillText('♥', 115, y + 58)
+    context.fillStyle = '#3b1a2c'
+    context.font = '34px "Microsoft JhengHei", sans-serif'
+    rows.forEach((row, i) => context.fillText(row, 165, y + 58 + i * 48))
+    y += height + 22
+  }
+  context.textAlign = 'center'
+  context.fillStyle = '#8c315b'
+  context.font = '28px Georgia, "Microsoft JhengHei", serif'
+  context.fillText('OnlyYou ♡ ' + new Date().toLocaleDateString('zh-TW'), 540, 1300)
+  return card
+}
+
+async function showMemories() {
+  const output = $('#memories-status')
+  const image = $('#memories-card')
+  $('#memories-actions').hidden = true
+  image.hidden = true
+  if (!isUnlocked('memories')) {
+    output.textContent = '好感度達到 ' + bond.unlocks.memories + ' 分就能解鎖回憶相簿。目前 ' + state.affinity + ' 分，繼續陪我聊天吧。'
+    return
+  }
+  output.textContent = '正在整理我們的回憶…'
+  try {
+    await ensureSession()
+    const album = await request('/api/memories', 'POST', {}, 30000)
+    if (!album.lines.length) {
+      output.textContent = '我們還沒有足夠的回憶，多聊幾句再來看看吧。'
+      return
+    }
+    const card = await drawMemoryCard(album)
+    image.src = card.toDataURL('image/png')
+    image.alt = album.partner + '的回憶卡：' + album.lines.map(line => line.text).join('／')
+    image.hidden = false
+    $('#memories-download').href = image.src
+    const blob = await new Promise(resolve => card.toBlob(resolve, 'image/png'))
+    const file = blob && new File([blob], 'onlyyou-memories.png', { type: 'image/png' })
+    const share = $('#memories-share')
+    share.hidden = !(file && navigator.canShare?.({ files: [file] }))
+    share.onclick = () => navigator.share({ files: [file], title: '我們的回憶' }).catch(() => {})
+    $('#memories-actions').hidden = false
+    output.textContent = ''
+  } catch (error) {
+    output.textContent = error.name === 'TimeoutError' ? '整理回憶逾時，請再試一次。' : error.message
+  }
+}
+
+function loadImage(src) {
+  const image = new Image()
+  image.crossOrigin = 'anonymous'
+  image.src = src
+  return image.decode().then(() => image)
+}
+
+function drawCover(context, image, x, y, width, height) {
+  const scale = Math.max(width / image.width, height / image.height)
+  const cropWidth = width / scale
+  const cropHeight = height / scale
+  context.drawImage(image, (image.width - cropWidth) / 2, (image.height - cropHeight) / 2,
+    cropWidth, cropHeight, x, y, width, height)
+}
 
 setupPhotos({
   request, ensureSession, state,
@@ -548,13 +987,8 @@ abandonSchedule.className = 'quiet'
 abandonSchedule.textContent = '放棄重試'
 abandonSchedule.hidden = true
 
-if (cloudEnabled || state.pendingSchedule) {
-  scheduleForm.append(
-    scheduleNotice,
-    scheduleSyncNotice,
-    abandonSchedule
-  )
-}
+scheduleForm.append(scheduleNotice)
+if (cloudEnabled || state.pendingSchedule) scheduleForm.append(scheduleSyncNotice, abandonSchedule)
 
 function updateScheduleForm() {
   const pending = state.pendingSchedule
@@ -826,12 +1260,12 @@ $('#schedule-form').addEventListener('submit', async event => {
   }
   const input = $('#schedule-time')
   const time = new Date(input.value).getTime()
-  const text = $('#schedule-text').value.trim()
   if (!Number.isFinite(time) || time <= Date.now()) {
     input.setCustomValidity('請選擇未來的時間。')
     input.reportValidity()
     return
   }
+  const text = readText($('#schedule-text'), scheduleNotice, '請輸入排程訊息。')
   if (!text) return
   state.jobs.push({ id: globalThis.crypto?.randomUUID?.() ?? Date.now() + Math.random(), time, text })
   input.value = ''

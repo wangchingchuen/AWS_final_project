@@ -50,6 +50,8 @@ export async function checkFailover(t, env) {
   const partner = { name: '驗收角色', bio: '會話容錯測試', tone: '沉穩' }
   const open = await a.call('POST', '/api/session', id, { affinity: 22 })
   assert.equal(open.status, 200)
+  // A client seed cannot start above the default affinity.
+  assert.equal(open.body.affinity, 12)
   assert.equal((await b.call('PUT', '/api/session/partner', id, partner)).status, 200)
   assert.deepEqual((await a.call('GET', '/api/session', id)).body.partner, partner)
   assert.equal((await a.call('GET', '/api/session', randomUUID())).status, 404)
@@ -75,7 +77,7 @@ export async function checkFailover(t, env) {
   assert.equal((await b.call('POST', '/api/chat', id, after)).status, 200)
   turns.push(after)
   const history = (await b.call('GET', '/api/session', id)).body
-  assert.equal(history.affinity, 22 + 2 * turns.length)
+  assert.equal(history.affinity, 12 + turns.length)
   assert.equal(history.messages.length, turns.length * 2)
   for (const turn of turns) {
     const receipt = await b.call('GET', '/api/chat/' + turn.requestId, id)

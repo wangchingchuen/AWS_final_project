@@ -4,8 +4,8 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "start": "node server.mjs",
-    "test": "node --test test/chat.test.mjs test/probe.test.mjs test/portrait.test.mjs test/couple.test.mjs test/couple-jobs.test.mjs test/photo.test.mjs test/gemma.test.mjs test/accounts.test.mjs test/weekly.test.mjs",
+    "start": "node --env-file-if-exists=.env server.mjs",
+    "test": "node --test test/chat.test.mjs test/probe.test.mjs test/portrait.test.mjs test/couple.test.mjs test/couple-jobs.test.mjs test/photo.test.mjs test/gemma.test.mjs test/accounts.test.mjs test/weekly.test.mjs test/voice.test.mjs test/bond.test.mjs test/portrait-upload.test.mjs",
     "dynamo:init": "node scripts/init-chat-table.mjs",
     "test:dynamo": "node --test test/chat-dynamo.test.mjs",
     "chat:probe": "node scripts/probe-chat.mjs"

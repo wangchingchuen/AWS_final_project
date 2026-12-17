@@ -51,7 +51,7 @@ test('聊天 API 依角色和同一會話最近四輪生成，模型故障可用
   output = null
   const accepted = await call('POST', '/api/chat', pending)
   assert.equal(accepted.status, 200)
-  assert.equal(accepted.body.session.affinity, before.affinity + 2)
+  assert.equal(accepted.body.session.affinity, before.affinity + 1)
   assert.equal((await call('GET', '/api/chat/' + pending.requestId)).body.reply, accepted.body.reply)
   const [system, ...context] = prompts.at(-1)
   assert.equal(system.role, 'system')

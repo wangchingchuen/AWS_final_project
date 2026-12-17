@@ -1,6 +1,7 @@
 import sharp from 'sharp'
 import { setTimeout as wait } from 'node:timers/promises'
 import { ChatError } from './session.mjs'
+import { lockedStyles, styleUnlocked } from './bond.mjs'
 import { generatedImage, imageModel } from './portrait.mjs'
 
 const maxUploadBytes = 1024 * 1024
@@ -15,6 +16,7 @@ export const prompts = {
     'Capture a candid instant-film snapshot with gentle fill flash, warm skin tones, slightly lifted blacks, soft highlights and fine film grain.',
     'Keep both faces clear and natural. The photograph fills the frame edge to edge, with all borders and lettering left to the print layout.'
   ].join(' '),
+  starry: 'Create a single romantic photorealistic portrait of the two adults in the reference images on a starlit date. Image 0 is the first person and image 1 is their companion. Keep each person recognizable, including their own facial features, hairstyle, skin tone and clothing cues. Show both people from the waist up, sitting close on a quiet hilltop at night, sharing a soft blanket and looking at each other with tender smiles. A brilliant Milky Way and a few shooting stars fill the deep blue sky, warm fairy lights glow beside them, gentle rim light on their faces, cinematic film photography, coherent perspective and shadows. Compose both faces clearly within one landscape frame.',
   chibi: [
     'Draw the adults from image 0 and image 1 together in a close-up Japanese chibi manga selfie, framed chest-up in a 4:3 landscape illustration.',
     'Keep each person recognizable through their own hairstyle, skin tone, distinctive features, clothing colors and accessories.',
@@ -23,6 +25,10 @@ export const prompts = {
     'Behind them, city lights sparkle under a peach-pink and lavender sunset with soft clouds and the first stars.',
     'Use delicate linework, layered hair with golden rim light and soft gradient shading. Give the full-bleed illustration the warm, softly faded colors and fine grain of instant film.'
   ].join(' ')
+}
+
+export function requireStyle(session, style) {
+  if (!styleUnlocked(session, style)) throw new ChatError(403, '好感度達到 ' + lockedStyles[style] + ' 才能解鎖這個合照風格。')
 }
 
 export function mockCoupleFetch(env = process.env) {
@@ -94,6 +100,7 @@ export function createCoupleService(portraits, credentials, fetchModel = fetch) 
       if (!session) throw new ChatError(404, '找不到聊天室。')
       if (!session.portrait?.id) throw new ChatError(409, '請先到伴侶設定生成角色肖像。')
       if (!Object.hasOwn(prompts, input?.style)) throw new ChatError(400, '請選擇真人或 Q 版。')
+      requireStyle(session, input.style)
       const user = uploadedImage(input.userImage)
       if (busy.has(sessionId) || busy.size >= 3) throw new ChatError(429, '合照正在生成，請稍後再試。')
       busy.add(sessionId)
