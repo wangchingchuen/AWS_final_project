@@ -7,8 +7,21 @@ const maxUploadBytes = 1024 * 1024
 const maxResultBytes = 2 * 1024 * 1024
 const referenceSize = 448 // Workers AI requires each input image to be smaller than 512 x 512.
 export const prompts = {
-  realistic: 'Create a single photorealistic portrait of the two adults in the reference images together. Image 0 is the first person and image 1 is their companion. Keep each person recognizable, including their own facial features, hairstyle, skin tone and clothing cues. Show both people from the waist up, standing close with relaxed, affectionate smiles in the same scene. Contemporary editorial photography, a softly lit garden at golden hour, natural skin texture, realistic fabric, gentle depth of field, coherent perspective and shadows, warm refined colors. Compose both faces clearly within one landscape frame.',
-  chibi: 'Create a single charming chibi manga illustration of the two people in the reference images together. Image 0 is the first character and image 1 is their companion. Keep their distinctive hairstyles, facial features, skin tones and clothing colors recognizable. Show both as full-body characters with cute two-and-a-half-head proportions, large expressive eyes and a playful affectionate pose in the same scene. Clean expressive line art, soft cel shading, pastel colors, tiny flowers and warm afternoon light in a garden. Compose both characters clearly within one landscape frame.'
+  realistic: [
+    'Edit image 0 by extending the scene to place the adult from image 1 beside the original person in a single photorealistic 4:3 landscape photograph.',
+    'Keep the person in image 0 as photographed, preserving their facial proportions, eye shape, nose, lips, expression, gaze, pose, hair, makeup, clothing and jewelry.',
+    'Keep the original background, camera angle, lighting and colors of image 0.',
+    'Preserve the distinct face, hairstyle and outfit of the companion in image 1. Match their scale, light and shadows to the original scene.',
+    'Frame both faces clearly, with natural skin texture and the candid feel of one photograph.'
+  ].join(' '),
+  chibi: [
+    'Draw the adults from image 0 and image 1 together in a close-up Japanese chibi manga selfie, framed chest-up in a 4:3 landscape illustration.',
+    'Keep each person recognizable through their own hairstyle, skin tone, distinctive features, clothing colors and accessories.',
+    'Give them oversized rounded heads, small shoulders and rosy cheeks. They lean their heads together, laughing with closed crescent eyes.',
+    'One holds the camera at arm\'s length while the other makes a peace sign beside their cheek. Their faces fill most of the frame.',
+    'Behind them, city lights sparkle under a peach-pink and lavender sunset with soft clouds and the first stars.',
+    'Use delicate linework, layered hair with golden rim light, soft gradient shading and a dreamy glow.'
+  ].join(' ')
 }
 
 export function mockCoupleFetch(env = process.env) {
