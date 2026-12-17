@@ -10,9 +10,10 @@ export const prompts = {
   realistic: [
     'Edit image 0 by extending the scene to place the adult from image 1 beside the original person in a single photorealistic 4:3 landscape photograph.',
     'Keep the person in image 0 as photographed, preserving their facial proportions, eye shape, nose, lips, expression, gaze, pose, hair, makeup, clothing and jewelry.',
-    'Keep the original background, camera angle, lighting and colors of image 0.',
+    'Preserve the background, camera angle and direction of light in image 0.',
     'Preserve the distinct face, hairstyle and outfit of the companion in image 1. Match their scale, light and shadows to the original scene.',
-    'Frame both faces clearly, with natural skin texture and the candid feel of one photograph.'
+    'Capture a candid instant-film snapshot with gentle fill flash, warm skin tones, slightly lifted blacks, soft highlights and fine film grain.',
+    'Keep both faces clear and natural. The photograph fills the frame edge to edge, with all borders and lettering left to the print layout.'
   ].join(' '),
   chibi: [
     'Draw the adults from image 0 and image 1 together in a close-up Japanese chibi manga selfie, framed chest-up in a 4:3 landscape illustration.',
@@ -20,7 +21,7 @@ export const prompts = {
     'Give them oversized rounded heads, small shoulders and rosy cheeks. They lean their heads together, laughing with closed crescent eyes.',
     'One holds the camera at arm\'s length while the other makes a peace sign beside their cheek. Their faces fill most of the frame.',
     'Behind them, city lights sparkle under a peach-pink and lavender sunset with soft clouds and the first stars.',
-    'Use delicate linework, layered hair with golden rim light, soft gradient shading and a dreamy glow.'
+    'Use delicate linework, layered hair with golden rim light and soft gradient shading. Give the full-bleed illustration the warm, softly faded colors and fine grain of instant film.'
   ].join(' ')
 }
 
