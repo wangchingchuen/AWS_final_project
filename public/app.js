@@ -306,6 +306,7 @@ function render() {
   portrait.hidden = !url
   if (url && portrait.getAttribute('src') !== url) portrait.src = url
   portrait.alt = state.partner.name + '的肖像'
+  refreshPhotoPreview()
   $('#portrait-initial').hidden = Boolean(url)
   $('#portrait-initial').textContent = Array.from(state.partner.name)[0]
   $('#chat-avatar').replaceChildren(avatarFor(state.partner.name, url))
@@ -966,7 +967,7 @@ function drawCover(context, image, x, y, width, height) {
     cropWidth, cropHeight, x, y, width, height)
 }
 
-setupPhotos({
+const refreshPhotoPreview = setupPhotos({
   request, ensureSession, state,
   jobKey: 'onlyyou-couple-job-' + (account.sub || state.sessionId) + '-' + (selected || 'primary')
 })

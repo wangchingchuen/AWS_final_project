@@ -129,19 +129,36 @@ function stamp(ctx, day, right, bottom) {
 }
 
 // Render once per photo. Switching paper or date never filters the print twice.
-function instantPrint(image, preview) {
+function instantPrint(image, preview, portrait) {
   const print = document.createElement('canvas')
   print.width = preview ? 416 : 1024
   print.height = print.width * 3/4
   const ctx = print.getContext('2d')
-  // Keep the entire selected area visible during fitting, including faces near the top.
-  const fit = preview ? Math.min : Math.max
-  const scale = fit(print.width / image.width, print.height / image.height)
-  const w = image.width * scale
-  const h = image.height * scale
   ctx.fillStyle = '#e2d6d0'
   ctx.fillRect(0, 0, print.width, print.height)
-  ctx.drawImage(image, (print.width - w) / 2, (print.height - h) / 2, w, h)
+  const width = preview ? print.width / 2 : print.width
+  function place(source, x) {
+    // The profile image's CSS dimensions can differ from its original aspect ratio.
+    const sw = source.naturalWidth || source.width
+    const sh = source.naturalHeight || source.height
+    const fit = preview ? Math.min : Math.max
+    const scale = fit(width / sw, print.height / sh)
+    const w = sw * scale, h = sh * scale
+    ctx.drawImage(source, x + (width - w) / 2, (print.height - h) / 2, w, h)
+  }
+  place(image, 0)
+  if (preview) {
+    if (typeof portrait === 'string') {
+      ctx.fillStyle = '#644955'
+      ctx.font = '15px sans-serif'
+      ctx.textAlign = 'center'
+      ctx.fillText(portrait, width * 1.5, print.height / 2)
+    } else {
+      place(portrait, width)
+    }
+    ctx.fillStyle = '#fff'
+    ctx.fillRect(width - 1, 0, 2, print.height)
+  }
   const pixels = ctx.getImageData(0, 0, print.width, print.height)
   const data = pixels.data
   // Lift shadows, warm highlights and add fine monochrome grain.
@@ -226,11 +243,11 @@ function cardControl(jobKey) {
     }
     savePreferences()
   }
-  function show(image, partner, generatedDay, type) {
+  function show(image, partner, generatedDay, type, portrait) {
     result.hidden = false
     name = partner
     day = generatedDay
-    print = instantPrint(image, !type)
+    print = instantPrint(image, !type, portrait)
     links.hidden = !type
     result.querySelector('#card-day').textContent = type ? day : '使用生成當天的日期'
     result.querySelector('#card-note').hidden = Boolean(type)
@@ -253,9 +270,20 @@ export function setupPhotos({ request, ensureSession, state, jobKey }) {
   const editor = form.querySelector('#photo-crop')
   const card = cardControl(jobKey)
   let enabled = false, asyncMode = false, busy = false, ready = false, hasResult = false
-  const crop = cropControl(canvas => {
-    if (!hasResult) card.show(canvas, state.partner.name, filmDate())
-  })
+  const portrait = document.querySelector('.portrait img')
+  const cropped = form.querySelector('#crop-preview')
+  function refreshPreview() {
+    if (editor.hidden || hasResult) return
+    let right = '請先設定伴侶肖像'
+    if (state.portrait?.id) {
+      if (!portrait.complete) right = '肖像載入中…'
+      else right = portrait.naturalWidth ? portrait : '無法載入伴侶肖像'
+    }
+    card.show(cropped, state.partner.name, filmDate(), null, right)
+  }
+  portrait.addEventListener('load', refreshPreview)
+  portrait.addEventListener('error', refreshPreview)
+  const crop = cropControl(refreshPreview)
 
   function updateControls() {
     button.disabled = busy || !enabled || !ready
@@ -368,4 +396,5 @@ export function setupPhotos({ request, ensureSession, state, jobKey }) {
       generate(pending.startsWith('{') ? JSON.parse(pending) : { id: pending })
     }
   }).catch(() => { output.textContent = '目前無法確認 AI 合照服務狀態。' })
+  return refreshPreview
 }
