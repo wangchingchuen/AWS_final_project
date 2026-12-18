@@ -18,10 +18,10 @@ export const prompts = {
   ].join(' '),
   starry: 'Create a single romantic photorealistic portrait of the two adults in the reference images on a starlit date. Image 0 is the first person and image 1 is their companion. Keep each person recognizable, including their own facial features, hairstyle, skin tone and clothing cues. Show both people from the waist up, sitting close on a quiet hilltop at night, sharing a soft blanket and looking at each other with tender smiles. A brilliant Milky Way and a few shooting stars fill the deep blue sky, warm fairy lights glow beside them, gentle rim light on their faces, cinematic film photography, coherent perspective and shadows. Compose both faces clearly within one landscape frame.',
   chibi: [
-    'Draw the adults from image 0 and image 1 together in a close-up Japanese chibi manga selfie, framed chest-up in a 4:3 landscape illustration.',
+    'Draw the adults from image 0 and image 1 side by side in a Japanese chibi manga portrait. Use a 4:3 landscape composition at eye level, framed from mid-torso up.',
     'Keep each person recognizable through their own hairstyle, skin tone, distinctive features, clothing colors and accessories.',
     'Give them oversized rounded heads, small shoulders and rosy cheeks. They lean their heads together, laughing with closed crescent eyes.',
-    'One holds the camera at arm\'s length while the other makes a peace sign beside their cheek. Their faces fill most of the frame.',
+    'Pose both people with relaxed shoulders and both arms hanging naturally at their sides. Show each upper arm connected to its shoulder and continuing down past the bottom edge. Keep all hands below the frame.',
     'Behind them, city lights sparkle under a peach-pink and lavender sunset with soft clouds and the first stars.',
     'Use delicate linework, layered hair with golden rim light and soft gradient shading. Give the full-bleed illustration the warm, softly faded colors and fine grain of instant film.'
   ].join(' ')
