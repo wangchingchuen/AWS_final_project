@@ -28,18 +28,21 @@ const queue = []
 let peakQueue = 0
 let completed = 0
 let failed = 0
-let working = false
+const concurrency = process.env.MEMBER3_BURST === '1' ? 3 : 1
+let working = 0
+let peakWorking = 0
 let coupleJobs
 async function drain() {
-  if (working) return
-  working = true
+  if (working >= concurrency || !queue.length) return
+  working++
+  peakWorking = Math.max(peakWorking, working)
   try {
     while (queue.length) {
       const message = queue.shift()
       try { await coupleJobs.process(message, 1); completed++ }
       catch (error) { failed++; console.error('local worker:', error.message) }
     }
-  } finally { working = false }
+  } finally { working-- }
 }
 if (mode === 'A') {
   coupleJobs = createCoupleJobs({
@@ -76,10 +79,10 @@ const app = await createApp({
 app.listen(port, '127.0.0.1')
 app.once('listening', () => console.log(JSON.stringify({ mode, port, pid: process.pid, ready: true })))
 const interval = setInterval(() => {
-  if (mode === 'A') console.log(JSON.stringify({ mode, queue: queue.length, peakQueue, completed, failed }))
+  if (mode === 'A') console.log(JSON.stringify({ mode, queue: queue.length, peakQueue, peakWorking, completed, failed }))
 }, 5000)
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => {
   clearInterval(interval)
-  console.log(JSON.stringify({ mode, queue: queue.length, peakQueue, completed, failed, stopped: true }))
+  console.log(JSON.stringify({ mode, queue: queue.length, peakQueue, peakWorking, completed, failed, stopped: true }))
   app.close(() => process.exit(0))
 })

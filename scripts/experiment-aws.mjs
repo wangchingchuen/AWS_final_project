@@ -9,7 +9,8 @@ import { awsCoupleJobs } from '../chat/couple-jobs-aws.mjs'
 
 const mode = process.argv[2]
 if (!['N', 'S', 'A', 'worker'].includes(mode)) throw Error('Usage: node scripts/experiment-aws.mjs N|S|A|worker')
-const env = process.env
+// Never inherit a production job table from the host.
+const env = { ...process.env, ONLYYOU_COUPLE_TABLE: process.env.DYNAMODB_TABLE }
 const expected = {
   DYNAMODB_TABLE: 'OnlyYouChatMember3Test',
   ONLYYOU_COUPLE_BUCKET: 'onlyyou-couple-637423242670-us-east-1',
@@ -65,7 +66,9 @@ if (mode === 'worker') {
       try {
         const job = JSON.parse(message.Body)
         const attempt = Number(message.Attributes?.ApproximateReceiveCount || 1)
+        const started = Date.now()
         const result = await service.process(job, attempt)
+        console.log(JSON.stringify({ pid: process.pid, id: job.id, attempt, started, ended: Date.now(), result }))
         if (result !== false) await service.queue.delete(message)
       } catch (error) {
         console.error('member3 worker:', error.name, error.message)

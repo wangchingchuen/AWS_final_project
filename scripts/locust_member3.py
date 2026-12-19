@@ -1,13 +1,17 @@
-"""Local-only N/S/A fixture. Run only against scripts/experiment-server.mjs."""
+"""N/S/A fixture for the isolated mock servers on loopback only."""
 
 import base64
+import json
 import os
 import random
 import struct
 import time
 import uuid
 import zlib
+from functools import wraps
 
+import gevent
+from gevent.event import Event
 from locust import HttpUser, constant_pacing, events, task
 
 
@@ -34,6 +38,51 @@ PHOTO = sample_photo()
 PHOTO_PERIOD = float(os.environ.get("PHOTO_PERIOD", "25"))
 
 
+BURST = os.environ.get("MEMBER3_BURST") == "1"
+PARTICIPANTS = 5 if MODE == "N" else 8
+ready = Event()
+arrived = finished = 0
+epoch = None
+
+
+def scheduled(period):
+    """Start after all sessions and portraits exist. Never replay a missed slot."""
+    def decorate(action):
+        @wraps(action)
+        def run(user):
+            global arrived, finished, epoch
+            if not BURST:
+                return action(user)
+            arrived += 1
+            if arrived == PARTICIPANTS:
+                epoch = time.monotonic() + 0.2
+                ready.set()
+            if not ready.wait(timeout=20):
+                user.environment.process_exit_code = 2
+                gevent.spawn(user.environment.runner.quit)
+                return gevent.sleep(90)
+            for slot in range(0, 30, period):
+                delay = epoch + slot - time.monotonic()
+                event = {"kind": action.__name__, "room": user.room, "slot": slot}
+                if delay < 0:
+                    event["skipped"] = True
+                else:
+                    gevent.sleep(delay)
+                    start = time.monotonic()
+                    event["start_s"] = round(start - epoch, 4)
+                    event["ok"] = action(user)
+                    event["elapsed_ms"] = round((time.monotonic() - start) * 1000, 2)
+                with open(os.environ["MEMBER3_TRACE"], "a") as trace:
+                    print(json.dumps(event), file=trace)
+            gevent.sleep(max(0, epoch + 30 - time.monotonic()))
+            finished += 1
+            if finished == PARTICIPANTS:
+                gevent.spawn(user.environment.runner.quit)
+            gevent.sleep(90)  # Park until the last in-flight request finishes.
+        return run
+    return decorate
+
+
 class SessionUser(HttpUser):
     abstract = True
 
@@ -53,12 +102,15 @@ class ChatUser(SessionUser):
     wait_time = constant_pacing(float(os.environ.get("CHAT_PERIOD", "2.5")))
 
     @task
+    @scheduled(5)
     def chat(self):
         payload = {"requestId": str(uuid.uuid4()), "message": "合成測試訊息：今天過得如何？"}
         with self.client.post("/api/chat", json=payload, headers=self.headers,
                               name="chat", catch_response=True, timeout=15) as response:
             if response.status_code != 200 or not response.json().get("reply"):
                 response.failure(f"chat HTTP {response.status_code}")
+                return False
+        return True
 
 
 class PhotoUser(SessionUser):
@@ -73,9 +125,11 @@ class PhotoUser(SessionUser):
             if response.status_code != 200:
                 response.failure(f"portrait HTTP {response.status_code}")
                 raise RuntimeError("cannot create mock portrait")
-        time.sleep(random.uniform(0, PHOTO_PERIOD))
+        if not BURST:
+            time.sleep(random.uniform(0, PHOTO_PERIOD))
 
     @task
+    @scheduled(10)
     def photo(self):
         started = time.perf_counter()
         endpoint = "/api/couple" if MODE == "S" else "/api/couple/jobs"
@@ -120,3 +174,4 @@ class PhotoUser(SessionUser):
                             response_time=(time.perf_counter() - started) * 1000,
                             response_length=0, exception=Exception(failure) if failure else None,
                             context={})
+        return failure is None

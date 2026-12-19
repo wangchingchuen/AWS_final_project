@@ -1,2 +1,5 @@
 node_modules/
 .env
+scripts/__pycache__/
+output/member3/local-*/
+output/member3/aws-*/
