@@ -6,7 +6,9 @@ from datetime import date, datetime, timezone
 import json
 import os
 from pathlib import Path
+import signal
 import subprocess
+import sys
 import time
 from urllib.request import urlopen
 
@@ -54,6 +56,47 @@ def preflight():
     return {"account": ACCOUNT, "region": REGION, "table": TABLE,
             "bucket": BUCKET, "queue": QUEUE, "dlq": DLQ, "sha": sha,
             "started_at": datetime.now(timezone.utc).isoformat()}
+
+
+def fixture_env():
+    return dict(AWS_REGION=REGION, DYNAMODB_TABLE=TABLE, ONLYYOU_COUPLE_TABLE=TABLE,
+                ONLYYOU_COUPLE_BUCKET=BUCKET, ONLYYOU_COUPLE_QUEUE_URL=QUEUE,
+                MOCK_CHAT_DELAY_MS="2000", MOCK_COUPLE_DELAY_MS="5000")
+
+
+def check_drained():
+    for _ in range(30):
+        if any(queue_depth(DLQ).values()):
+            raise RuntimeError("DLQ contains messages; inspect before continuing")
+        if not any(queue_depth(QUEUE).values()):
+            return
+        time.sleep(2)
+    raise RuntimeError("Pending work from the previous run; stopping before next round")
+
+
+def worker_pool():
+    """Run this on the dedicated worker host only. No App or load generator."""
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--node", default="node")
+    args = parser.parse_args()
+    preflight()
+    processes = []
+    try:
+        for _ in range(3):
+            processes.append(subprocess.Popen(
+                [args.node, "scripts/experiment-aws.mjs", "worker"], cwd=ROOT,
+                env=dict(os.environ, **fixture_env())))
+        while all(process.poll() is None for process in processes):
+            time.sleep(1)
+        raise RuntimeError("Worker exited; stop the experiment and inspect worker logs")
+    except KeyboardInterrupt:
+        pass
+    finally:
+        for process in processes:
+            if process.poll() is None:
+                process.terminate()
+        for process in processes:
+            stop(process)
 
 
 def ready(mode):
@@ -172,4 +215,13 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:2] == ["burst"]:
+        import member3_burst
+        del sys.argv[1]
+        member3_burst.main(aws=sys.modules[__name__])
+    elif sys.argv[1:2] == ["workers"]:
+        del sys.argv[1]
+        signal.signal(signal.SIGTERM, signal.default_int_handler)
+        worker_pool()
+    else:
+        main()
